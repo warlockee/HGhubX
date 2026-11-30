@@ -59,6 +59,17 @@ try {
   const curTitle = () => page.evaluate(() => (window).__plays.slice(-1)[0]);
   const queueTab = () => drawer.getByRole("button", { name: /^队列/ });
 
+  // 00) 刚打开：停在第一帧，等用户点播放（不自动播）
+  const isPaused = () => page.evaluate(() => document.querySelector("video").paused);
+  await page.waitForTimeout(1200);
+  assert.equal(await isPaused(), true, "启动时不自动播放");
+  assert.equal(await page.evaluate(() => document.querySelector("video").currentTime < 0.3), true);
+  await page.getByRole("button", { name: "播放", exact: true }).first().click({ timeout: 5000 });
+  await page.waitForFunction(() => !document.querySelector("video").paused, null, { timeout: 5000 });
+  await page.getByRole("button", { name: "暂停", exact: true }).first().waitFor({ timeout: 4000 }); // 点播放后变成暂停按钮
+  await page.getByRole("button", { name: "暂停", exact: true }).first().click();
+  await page.waitForFunction(() => document.querySelector("video").paused, null, { timeout: 5000 });
+
   // 0) 刚打开、鼠标没动过：播放 / 暂停按钮要一直在（以前 2.8 秒后会自己藏起来）
   await page.waitForTimeout(3600);
   const ctlOpacity = () => page.evaluate(() => Number(getComputedStyle(document.querySelector(".desktop-controls")).opacity));
@@ -120,6 +131,7 @@ try {
   const queueEmpty = (ms) => page.waitForFunction(() => /^队列\s*$/.test([...document.querySelectorAll("aside button")].find((b) => /^队列/.test(b.textContent))?.textContent || ""), null, { timeout: ms });
   await queueEmpty(8000);
   await page.waitForFunction(() => { const v = document.querySelector("video"); return v && v.readyState >= 2; }, null, { timeout: 8000 });
+  await page.waitForFunction(() => !document.querySelector("video").paused, null, { timeout: 8000 }).catch(() => { throw new Error("从抽屉点“立即播放”后应该直接播放"); });
 
   // 5) 播完自动接队列：放一个 Film 202 在队列里，把视频拖到结尾
   await addEnd(D).click(); await settle(200);

@@ -37,6 +37,8 @@ type Props = {
   onNearEnd?: () => void;
   /** 当前播放的视频变了（首页用它把播放队列里已经轮到的那条消掉） */
   onCurrent?: (id: number) => void;
+  /** 刚打开时停在第一帧、等用户点播放（只管进来时的那一部；之后切换视频照常自动播放） */
+  startPaused?: boolean;
   /** 要求跳到某个视频（n 每次递增，重复点同一个也生效）；找不到该 id 时等列表更新后再试 */
   jumpTo?: { id: number; n: number } | null;
   /** 从观看记录续播：起始集数与秒数 */
@@ -48,7 +50,7 @@ const RATES = [1, 1.25, 1.5, 2];
 
 const stripHtml = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
-export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind = "video", active, bottomInset, onBack, onNearEnd, onCurrent, jumpTo, startEp, startTime }: Props) {
+export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind = "video", active, bottomInset, onBack, onNearEnd, onCurrent, startPaused, jumpTo, startEp, startTime }: Props) {
   const store = useStore();
   const { isLiked, isFav, toggleLikeLocal, toggleFavLocal, toggleFollowLocal, muted, setMuted, volume, setVolume, toast, addHistory, user, setLoginOpen, swipeEp, setSwipeEp, preferHevc, setPreferHevc } = store;
   const isDesktop = !isMobile;
@@ -67,7 +69,8 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   const [duration, setDuration] = useState(0);
   const [vsize, setVsize] = useState({ w: 0, h: 0 });
   const [buffered, setBuffered] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(!!startPaused);
+  const [hold, setHold] = useState(!!startPaused);
   const [controlsLocked, setControlsLocked] = useState(false);
   const [rate, setRate] = useState(1);
   const [waiting, setWaiting] = useState(false);
@@ -140,6 +143,8 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   const pinchRef = useRef<{ d0: number; mx0: number; my0: number; s0: number; x0: number; y0: number } | null>(null);
 
   const curId = videoIds[index];
+  const firstIdRef = useRef(curId);
+  const autoPlayNow = !(hold && curId === firstIdRef.current); // 换到别的视频就恢复自动播放（同一帧生效，不等 effect）
   const onCurrentRef = useRef(onCurrent);
   onCurrentRef.current = onCurrent;
   useEffect(() => { if (curId != null) onCurrentRef.current?.(curId); }, [curId]);
@@ -166,6 +171,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     const i = videoIds.indexOf(jumpTo.id);
     if (i < 0) return; // 列表还没带上它，等 videoIds 更新后会再进来
     handledJump.current = jumpTo.n;
+    if (i === index) { setHold(false); videoRef.current?.play(); } // 点的就是当前这部：直接开播
     idxRef.current = i;
     setIndex(i);
     const el = boxRef.current;
@@ -450,7 +456,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
 
   /* 切换条目/集数时重置播放状态 */
   useEffect(() => {
-    setTime(0); setDuration(0); setBuffered(0); setErr(""); setWaiting(true); setPaused(false); setDescOpen(false);
+    setTime(0); setDuration(0); setBuffered(0); setErr(""); setWaiting(autoPlayNow); setPaused(!autoPlayNow); setDescOpen(false);
     setVsize({ w: 0, h: 0 });
     setPortraitFit("contain");
   }, [playKey]);
@@ -1033,7 +1039,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                 <div className="absolute inset-0" style={{ touchAction: swipeEp ? "none" : "pan-y" }}
                   onPointerDown={onDown} onPointerMove={onMove} onPointerUp={(e) => onUp(false, e)} onPointerCancel={(e) => onUp(true, e)} onLostPointerCapture={(e) => onUp(true, e)}>
                 <div style={{ position: "absolute", inset: 0, transform: `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.s})`, transformOrigin: "center center", transition: zoom.g ? "none" : "transform .18s ease-out" }}>
-                <VideoSurface ref={videoRef} src={playUrl} poster={posterUrl} autoPlay active={active} muted={muted}
+                <VideoSurface ref={videoRef} src={playUrl} poster={posterUrl} autoPlay={autoPlayNow} active={active} muted={muted}
                   diagnosticContext={{ active, view: mode, kind, video_id: curId, episode: curEp }}
                   volume={volume} rate={effRate}
                   fit={isDesktop ? "contain" : landscapeVideo ? (fs || vpLandscape ? "contain" : portraitFit) : (vpLandscape ? "contain" : "cover")}
@@ -1041,7 +1047,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                   onTime={onTimeTick}
                   onDuration={onDurationTick}
                   onSize={(w, h) => setVsize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))}
-                  onPlaying={() => { setPaused(false); setWaiting(false); }}
+                  onPlaying={() => { setPaused(false); setWaiting(false); setHold(false); }}
                   onPause={() => setPaused(true)}
                   onWaiting={() => setWaiting(true)}
                   onEnded={() => { if (nextEp != null) pickEp(nextEp); else if (mode === "home" && store.queue.length) go(1); /* 队列里有排着的，播完自动接下一个 */ }}

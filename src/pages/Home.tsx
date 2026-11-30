@@ -141,7 +141,7 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
       {items.length ? (
         /* 桌面宽屏：抽屉展开时把播放区让出来（不盖住画面）；窄屏抽屉是盖在上面的 */
         <div className="absolute top-0 bottom-0 left-0" style={{ right: wide ? reveal.px : 0, transition: reveal.dragging ? "none" : "right 300ms cubic-bezier(.32,.72,0,1)" }}>
-          <Feed videoIds={ids} mode="home" active={active} bottomInset={bottomInset} onCurrent={onCurrent} jumpTo={jump}
+          <Feed videoIds={ids} mode="home" startPaused active={active} bottomInset={bottomInset} onCurrent={onCurrent} jumpTo={jump}
             onNearEnd={() => { if (!loading && !done && Date.now() >= retryAt.current) load(page + 1); }} />
         </div>
       ) : !loading && error ? (
