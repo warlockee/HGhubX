@@ -59,6 +59,20 @@ try {
   const curTitle = () => page.evaluate(() => (window).__plays.slice(-1)[0]);
   const queueTab = () => drawer.getByRole("button", { name: /^队列/ });
 
+  // 0) 刚打开、鼠标没动过：播放 / 暂停按钮要一直在（以前 2.8 秒后会自己藏起来）
+  await page.waitForTimeout(3600);
+  const ctlOpacity = () => page.evaluate(() => Number(getComputedStyle(document.querySelector(".desktop-controls")).opacity));
+  assert.ok(await ctlOpacity() > 0.95, "落地页的控制条不应隐藏");
+  assert.ok(await page.getByRole("button", { name: /^(播放|暂停)$/ }).first().isVisible());
+  // 鼠标在抽屉里晃动也会唤醒；静止后才会隐藏
+  await page.mouse.move(1000, 300); await page.mouse.move(1010, 320);
+  assert.ok(await ctlOpacity() > 0.95);
+  await page.waitForTimeout(3300);
+  assert.ok(await ctlOpacity() < 0.05, "鼠标静止 2.8 秒后隐藏");
+  await page.mouse.move(1000, 340);
+  await page.waitForTimeout(300);
+  assert.ok(await ctlOpacity() > 0.95, "在抽屉上动鼠标会重新唤醒");
+
   // 1) 一打开：播放器在播，抽屉展开显示片库
   assert.equal(await rows().count(), 6, "片库默认显示全部 6 部");
   // 分类筛选
@@ -66,12 +80,19 @@ try {
   assert.deepEqual((await titles()).sort(), ["Film 201", "Film 202"]);
   await drawer.getByRole("tab", { name: "全部" }).click(); await settle();
   // 搜索
-  await drawer.getByPlaceholder("搜索片名").fill("204"); await page.waitForFunction(() => document.querySelectorAll("aside div.clamp-2").length === 1);
+  await drawer.getByPlaceholder("搜索片名").fill("204");
+  await page.waitForFunction(() => document.querySelectorAll("aside div.clamp-2").length === 1, null, { timeout: 6000 })
+    .catch(async (e) => { throw new Error(`搜索结果没出现：${(await drawer.innerText()).replace(/\n/g, " | ")}\n${e.message}`); });
   assert.deepEqual(await titles(), ["Film 204"]);
   await drawer.getByPlaceholder("搜索片名").fill(""); await settle();
 
   // 首页第一页是随机顺序，当前在播哪部不固定：挑四部“不是当前这部”的来测（当前这部本来就不会进队列）
-  const nowId = await curTitle();
+  // 当前在播的是屏幕上那一段（__plays 里还有预取的邻居，不能用它判断）
+  const nowId = await page.evaluate(() => {
+    const sec = [...document.querySelectorAll(".snap-y section")].find((x) => { const r = x.getBoundingClientRect(); return r.top > -5 && r.top < 300; });
+    return Number(/Film (\d+)/.exec(sec?.textContent || "")?.[1]);
+  });
+  assert.ok(nowId >= 201 && nowId <= 206, `找不到当前视频：${nowId}`);
   const [A, B, C, D] = [201, 202, 203, 204, 205, 206].filter((n) => n !== nowId);
 
   // 2) 加入队列：Film 203 到队尾，Film 205 设为下一个

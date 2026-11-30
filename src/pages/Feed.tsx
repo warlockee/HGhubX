@@ -96,11 +96,14 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     window.clearTimeout(idleTimer.current);
     idleTimer.current = window.setTimeout(() => setIdle(true), 2800);
   }, []);
+  /* 刚打开时不计时：用户还没碰过鼠标就把播放 / 暂停按钮藏掉，落地页会像“没有控件”。
+     之后任何鼠标移动（包括在旁边的片库抽屉里）都唤醒控件，静止 2.8s 才隐藏。 */
   useEffect(() => {
     if (!isDesktop) return undefined;
-    wake();
-    return () => window.clearTimeout(idleTimer.current);
-  }, [isDesktop, wake]);
+    const onMove = () => { if (active) wake(); };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => { window.removeEventListener("pointermove", onMove); window.clearTimeout(idleTimer.current); };
+  }, [isDesktop, wake, active]);
   useEffect(() => {
     if (paused) { setIdle(false); window.clearTimeout(idleTimer.current); }
   }, [paused]);
