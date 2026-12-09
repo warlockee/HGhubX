@@ -1,0 +1,31 @@
+# 部署到常开机器（alien-hub）：
+#   mkdir -p /data/hghubx/cache && cp deploy/compose.yml /data/hghubx/ && cd /data/hghubx
+#   echo "HGHUBX_TOKEN=$(openssl rand -hex 24)" > .env && chmod 600 .env
+#   docker compose up -d --build        # build 上下文见下面 build.context
+services:
+  hghubx:
+    build:
+      context: ./nas-backend
+    image: hghubx-nas:latest
+    container_name: hghubx-nas
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      HGHUBX_TOKEN: ${HGHUBX_TOKEN:?请在 .env 里设置 HGHUBX_TOKEN}
+      MEDIA_DIR: /nas/misc
+      CACHE_DIR: /cache
+      CACHE_MAX_GB: "40"
+    volumes:
+      # 影片所在的 SMB 共享（宿主机已挂载）；只读，rslave 让宿主机重新挂载后容器能跟上
+      - type: bind
+        source: /mnt/nas/buffalo-share2
+        target: /nas
+        read_only: true
+        bind: { propagation: rslave }
+      - ./cache:/cache
+    ports:
+      # 先只开给局域网测试；外网入口走 Cloudflare Tunnel，不开路由器端口
+      - "192.168.68.112:17680:8080"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
