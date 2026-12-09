@@ -16,6 +16,7 @@ import crypto from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createSubtitles } from "./subtitles.mjs";
+import { normCode, idOf, formatCode, addDevice, revokeDevice, listDevices } from "./codes-lib.mjs";
 
 const execFileP = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -45,8 +46,6 @@ if (CODES_FILE && !AUTH_SECRET) { console.error("[auth] 设置了 HGHUBX_CODES �
 if (AUTH_SECRET && !CODES_FILE) console.warn("[auth] 只设了 HGHUBX_TOKEN、没设 HGHUBX_CODES：没有任何连接码，所有请求都会被拒绝");
 const sessionOf = (seed) => crypto.createHmac("sha256", AUTH_SECRET).update(seed).digest("hex").slice(0, 40);
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-/** 连接码规范化：忽略大小写、横线空格，容易混的字符按 Crockford 规则归一（O→0，I/L→1） */
-const normCode = (c) => String(c || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
 // 连接码清单：文件变了 2 秒内生效（新增 / 吊销都不用重启）
 let CODES = { at: 0, mtime: -1, byCode: new Map(), bySession: new Map() };
 function codes() {
@@ -60,13 +59,14 @@ function codes() {
     for (const e of doc.codes || []) {
       if (e.revoked) continue;
       const c = normCode(e.code); if (c.length < 8) continue;
-      const entry = { name: e.name || "", session: sessionOf("code:" + c) };
+      const entry = { name: e.name || "", session: sessionOf("code:" + c), admin: !!e.admin, id: idOf(c) };
       byCode.set(c, entry); bySession.set(entry.session, entry);
     }
     CODES = { at: Date.now(), mtime: st.mtimeMs, byCode, bySession };
   } catch { CODES = { ...CODES, at: Date.now() }; }
   return CODES;
 }
+const invalidateCodes = () => { CODES.at = 0; CODES.mtime = -1; };
 /** 令牌 → 会话令牌（无效返回 ""）。只认某个有效连接码对应的会话 */
 function sessionFor(t) {
   if (!t) return "";
@@ -396,7 +396,7 @@ async function detail(v, base) {
 
 /* ───────────── 路由（edge 信封里的 method + path） ───────────── */
 
-async function route(method, rawPath, body, base) {
+async function route(method, rawPath, body, base, ctx = {}) {
   const u = new URL(rawPath, "http://x");
   const p = u.pathname, q = u.searchParams;
   const all = LIBRARY.list;
@@ -405,7 +405,7 @@ async function route(method, rawPath, body, base) {
   if (p === "/api/account/loginByPassword" || p === "/api/account/registerByPassword")
     return ok({ token: crypto.randomBytes(16).toString("hex"), user: { ...USER, username: body?.username || "nas", nickname: body?.username || "NAS" } });
   if (p === "/api/account/logout") return ok({});
-  if (p === "/api/account/me") return ok({ ...USER, ...mediaKey(base) });
+  if (p === "/api/account/me") return ok({ ...USER, ...(ctx.name ? { username: ctx.name, nickname: ctx.name } : {}), ...mediaKey(base), ...(ctx.admin ? { is_admin: true } : {}) });
 
   if (p === "/api/videos") return ok(paged(all, q, base));
   if ((m = p.match(/^\/api\/videos\/category\/(.+)$/))) { const c = decodeURIComponent(m[1]); return ok(paged(all.filter((v) => v.category === c || v.tags.includes(c)), q, base)); }
@@ -482,6 +482,31 @@ function sendJson(res, obj, code = 200) {
   res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify(obj));
 }
 
+/** 设备管理（管理员专用）：列出 / 创建 / 撤销设备连接码。创建时才返回完整的码，列表只给后 4 位。 */
+function adminRoute(req, res, url) {
+  const p = url.pathname, q = url.searchParams;
+  const reply = (data) => sendJson(res, { status: 1, data });
+  try {
+    if (p === "/admin/devices") return reply({ devices: listDevices(CODES_FILE).filter((d) => !d.revoked), self: req.entry.id });
+    if (p === "/admin/devices/create") {
+      const { code, entry } = addDevice(CODES_FILE, q.get("name"), { admin: q.get("admin") === "1" });
+      invalidateCodes();
+      return reply({ id: idOf(code), name: entry.name, admin: !!entry.admin, code: formatCode(code), link: `hghubx://connect?c=${code}` });
+    }
+    if (p === "/admin/devices/revoke") {
+      const id = q.get("id") || "";
+      if (!/^[0-9a-f]{8}$/.test(id)) throw new Error("设备编号不正确");
+      revokeDevice(CODES_FILE, id, { selfId: req.entry.id });
+      invalidateCodes();
+      return reply({ ok: true });
+    }
+    return sendJson(res, { status: 0, msg: "未实现的管理接口" }, 404);
+  } catch (e) {
+    // 业务错误也回 200：客户端经本地代理取，非 2xx 的响应体会丢，提示语（比如「不能撤销最后一个管理员」）就看不到了
+    return sendJson(res, { status: 0, msg: String(e.message || e) });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
   const origin = `${proto}://${req.headers.host}`;
@@ -500,8 +525,15 @@ const server = http.createServer(async (req, res) => {
       if (!sess && !isLogin) return deny(401, "未授权");
       if (sess) base = `${origin}/k/${sess}`;
       req.session = sess;
+      req.entry = sess ? codes().bySession.get(sess) : null;
       req.authed = !!sess;
       req.clientIp = ip;
+    }
+    // 管理员接口（GET + JSON，和 /sub、/library 一样走路径前缀令牌）：只有标记为管理员的设备能用
+    if (url.pathname.startsWith("/admin/")) {
+      if (!AUTH_ON) return void res.writeHead(404).end("not found");
+      if (!req.entry?.admin) return sendJson(res, { status: 0, msg: "需要管理员权限" }, 403);
+      return adminRoute(req, res, url);
     }
     if (req.method === "POST" && url.pathname === "/api/edge/request") {
       const chunks = [];
@@ -518,7 +550,7 @@ const server = http.createServer(async (req, res) => {
         const sess = isLoginPath ? sessionForPassword(body?.password) : "";
         if (sess) {
           const name = codes().bySession.get(sess)?.name || body?.username || "NAS";
-          res.end(JSON.stringify(ok({ token: sess, user: { ...USER, username: name, nickname: name, media_key: sess } })));
+          res.end(JSON.stringify(ok({ token: sess, user: { ...USER, username: name, nickname: name, media_key: sess, ...(codes().bySession.get(sess)?.admin ? { is_admin: true } : {}) } })));
         } else {
           if (isLoginPath) noteFail(req.clientIp);   // 只有输错连接码才计数
           res.end(JSON.stringify(fail(isLoginPath ? "连接码不正确" : "未授权")));
@@ -526,7 +558,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const t0 = Date.now();
-      const out = await route((env.method || "GET").toUpperCase(), env.path || "/", body, base).catch((e) => { console.error(e); return fail(String(e.message || e)); });
+      const out = await route((env.method || "GET").toUpperCase(), env.path || "/", body, base, { admin: !!req.entry?.admin, name: req.entry?.name }).catch((e) => { console.error(e); return fail(String(e.message || e)); });
       const ms = Date.now() - t0;
       if (ms > 500 || process.env.VERBOSE) console.log(`[api] ${env.method} ${env.path} -> ${out.status} ${ms}ms`);
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(out));

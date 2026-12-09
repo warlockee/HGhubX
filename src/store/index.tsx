@@ -336,13 +336,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSiteBase("");
   }, []);
 
-  /* 旧版本存下的连接码会话没有 media_key（字幕 / 片库接口要用它拼前缀）：启动后补取一次账号信息 */
-  const mediaKeyRefreshed = useRef(false);
+  /* 连接码会话：每次启动向服务器取一次最新的账号信息——补上旧版本没存的 media_key，也让管理员权限的变化（is_admin）及时生效 */
+  const meRefreshed = useRef(false);
   useEffect(() => {
-    if (mediaKeyRefreshed.current || !user || user.media_key || !gate.activated) return;
+    if (meRefreshed.current || !user || !gate.activated) return;
     if (!gate.base.startsWith(DEFAULT_SERVER)) return;
-    mediaKeyRefreshed.current = true;
-    api.me().then((u) => { if (u?.media_key) setUser((cur) => (cur ? { ...cur, media_key: u.media_key } : cur)); }).catch(() => {});
+    meRefreshed.current = true;
+    api.me().then((u) => {
+      if (!u) return;
+      setUser((cur) => (cur ? { ...cur, media_key: u.media_key ?? cur.media_key, is_admin: u.is_admin === true ? true : undefined } : cur));
+    }).catch(() => {});
   }, [user, gate.activated, gate.base]);
 
   /* 服务器说「未授权」（连接码被停用 / 会话失效）：回到输码页并说明原因，而不是停在一个到处报错的片库里 */

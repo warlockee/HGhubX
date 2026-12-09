@@ -31,6 +31,7 @@
     "test:connect-code": "node scripts/test-connect-code.mjs",
     "test:gate-code": "node scripts/test-gate-code.mjs",
     "test:nas-auth": "node scripts/test-nas-auth.mjs",
+    "test:device-admin": "node scripts/test-device-admin.mjs",
     "test:home-queue": "node scripts/test-home-queue.mjs"
   },
   "dependencies": {

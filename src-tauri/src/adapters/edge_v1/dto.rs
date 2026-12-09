@@ -347,6 +347,9 @@ pub struct User {
     /// 带鉴权的服务（设备连接码）给的路径前缀 `/k/<media_key>/…`，前端拼 /sub、/library 请求用；其它数据源没有
     #[serde(skip_serializing_if = "Option::is_none")]
     pub media_key: Option<String>,
+    /// 设备连接码里被标记为管理员的设备：界面据此显示「设备管理」
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_admin: Option<bool>,
     pub counts: BTreeMap<String, i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interactions: Option<Interactions>,

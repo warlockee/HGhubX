@@ -517,6 +517,7 @@ pub fn map_user(v: &Value) -> User {
         desc: opt_text(user, &["desc", "description", "intro"]),
         user_type: opt_text(user, &["user_type", "type"]),
         media_key: opt_text(user, &["media_key"]),
+        is_admin: get(user, "is_admin").and_then(Value::as_bool).filter(|v| *v),
         counts: map_counts(user),
         interactions: get(user, "interactions").map(|i| Interactions {
             like_video_ids: array(i, &["like_video_ids"])

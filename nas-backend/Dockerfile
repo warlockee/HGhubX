@@ -3,7 +3,7 @@
 FROM node:22-alpine
 RUN apk add --no-cache ffmpeg tini
 WORKDIR /app
-COPY server.mjs subtitles.mjs codes.mjs translate-llm.mjs translate.py ./
+COPY server.mjs subtitles.mjs codes.mjs codes-lib.mjs translate-llm.mjs translate.py ./
 ENV MEDIA_DIR=/media CACHE_DIR=/cache PORT=8080 NODE_ENV=production
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \

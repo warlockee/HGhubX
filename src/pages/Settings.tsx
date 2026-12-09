@@ -7,6 +7,7 @@ import { Modal, Toggle } from "../components/ui";
 import GateDialog from "../components/GateDialog";
 import NasDialog from "../components/NasDialog";
 import NasStatusLine from "../components/NasStatusLine";
+import DeviceAdmin from "../components/DeviceAdmin";
 import { copyPlaybackLog, initPlaybackLog, setPlaybackLog, tracePlayback, usePlaybackLog } from "../player/diagnostics";
 import { formatNetDiag, shortVerdict } from "../netDiagReport";
 import { copyText } from "../clipboard";
@@ -15,7 +16,7 @@ import { IBack, IBoltF, IBroom, IChevR, IHeart, IInfo, ILink, ILockF, IMoon, IRe
 /* 独立设置页：接入地址 / 外观 / 播放 / 本地数据 / 清理缓存 / 网络诊断 / 关于
    入口：Windows 侧栏「设置」、Android「我的」右上角齿轮 */
 export default function Settings({ onBack, wide }: { onBack: () => void; wide: boolean }) {
-  const { theme, setTheme, favs, history, muteOnStartup, setMuteOnStartup, swipeEp, setSwipeEp, preferHevc, setPreferHevc, strictSecurity, strictSecurityReady, securityPending, cliRelaxed, setStrictSecurity, toast, gate, nas, refreshLibrary } = useStore();
+  const { theme, setTheme, favs, history, muteOnStartup, setMuteOnStartup, swipeEp, setSwipeEp, preferHevc, setPreferHevc, strictSecurity, strictSecurityReady, securityPending, cliRelaxed, setStrictSecurity, toast, gate, nas, refreshLibrary, user } = useStore();
   const [libBusy, setLibBusy] = useState(false);
   const [about, setAbout] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
@@ -171,6 +172,8 @@ export default function Settings({ onBack, wide }: { onBack: () => void; wide: b
               </div>
             </Section>
           )}
+
+          {user?.is_admin && <DeviceAdmin />}
 
           <Section title="网络">
             <button onClick={() => setLineOpen(true)} className="w-full flex items-center gap-3 px-3.5 py-3 text-left pressable">

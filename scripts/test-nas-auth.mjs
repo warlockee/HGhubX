@@ -10,8 +10,9 @@ fs.mkdirSync(path.join(dir, "media", "分类"), { recursive: true });
 fs.writeFileSync(path.join(dir, "media", "分类", "a.mp4"), Buffer.alloc(4096, 1));
 const CODES = path.join(dir, "codes.json");
 const cli = (...a) => execFileSync("node", ["nas-backend/codes.mjs", ...a], { env: { ...process.env, HGHUBX_CODES: CODES }, encoding: "utf8" });
-const out1 = cli("add", "手机"), out2 = cli("add", "平板");
+const out1 = cli("add", "手机"), out2 = cli("add", "平板"), outA = cli("add", "管理员", "--admin");
 const code1 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out1)[1], code2 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out2)[1];
+const codeA = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(outA)[1];
 const PORT = 18000 + Math.floor(Math.random() * 1000), SECRET = "s3cret-" + Math.random().toString(36).slice(2);
 const srv = spawn("node", ["nas-backend/server.mjs", path.join(dir, "media"), "--port", String(PORT), "--cache", path.join(dir, "cache")], { env: { ...process.env, HGHUBX_TOKEN: SECRET, HGHUBX_CODES: CODES }, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
@@ -59,6 +60,43 @@ await new Promise((r) => setTimeout(r, 2200));
 assert.equal((await fetch(B + `/k/${l1.data.token}/library/status`)).status, 401, "吊销后该设备的会话立即失效");
 assert.equal((await login(code1)).status, 0, "吊销后该码不能再登录");
 assert.equal((await fetch(B + `/k/${l2.data.token}/library/status`)).status, 200, "其它设备不受影响");
+// 管理员设备：能在界面里创建 / 撤销设备号；普通设备不行
+const jget = async (p, tok) => { const r = await fetch(B + `/k/${tok}${p}`); return { code: r.status, body: await r.json().catch(() => null) }; };
+const lA = await login(codeA);
+assert.equal(lA.data.user.is_admin, true, "管理员设备登录后用户信息带 is_admin");
+assert.equal(l2.data.user.is_admin, undefined, "普通设备没有 is_admin");
+const meA = await (await env("/api/account/me", null, { Authorization: `Bearer ${lA.data.token}` })).json();
+assert.equal(meA.data.is_admin, true, "/me 也带 is_admin（重启后恢复）");
+assert.equal((await jget("/admin/devices", l2.data.token)).code, 403, "普通设备访问管理接口 → 403");
+assert.equal((await fetch(B + "/admin/devices")).status, 401, "没令牌 → 401");
+let ls = await jget("/admin/devices", lA.data.token);
+assert.equal(ls.code, 200);
+assert.ok(ls.body.data.devices.some((d) => d.name === "平板") && ls.body.data.devices.some((d) => d.admin && d.name === "管理员"), "列表含设备与管理员标记");
+assert.ok(!JSON.stringify(ls.body).includes(code2.replace(/-/g, "")), "列表不含完整的连接码");
+assert.ok(ls.body.data.devices.every((d) => /^[0-9a-f]{8}$/.test(d.id) && d.last4.length === 4), "只给编号和后 4 位");
+const selfId = ls.body.data.self;
+// 创建：返回一次完整的码；新码立即可用
+const cr = await jget("/admin/devices/create?name=" + encodeURIComponent("客厅电视"), lA.data.token);
+assert.equal(cr.code, 200); assert.match(cr.body.data.code, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/); assert.ok(cr.body.data.link.startsWith("hghubx://connect?c="));
+const lTv = await login(cr.body.data.code);
+assert.equal(lTv.status, 1, "新建的设备号立即可用"); assert.equal(lTv.data.user.nickname, "客厅电视"); assert.equal(lTv.data.user.is_admin, undefined, "默认是普通设备");
+const emptyName = await jget("/admin/devices/create?name=", lA.data.token);
+assert.equal(emptyName.code, 200); assert.equal(emptyName.body.status, 0, "设备名不能为空（业务错误回 200 + status 0，客户端才读得到提示）");
+const cr2 = await jget("/admin/devices/create?admin=1&name=" + encodeURIComponent("运维 2"), lA.data.token);
+assert.equal((await login(cr2.body.data.code)).data.user.is_admin, true, "可以创建管理员设备");
+// 撤销：立即失效；不能撤销自己；坏编号被拒
+assert.equal((await jget("/admin/devices/revoke?id=" + cr.body.data.id, lA.data.token)).code, 200);
+assert.equal((await jget("/library/status", lTv.data.token)).code, 401, "被撤销的设备会话立即失效");
+assert.equal((await login(cr.body.data.code)).status, 0, "被撤销的码不能再登录");
+const selfRev = await jget("/admin/devices/revoke?id=" + selfId, lA.data.token);
+assert.equal(selfRev.body.status, 0); assert.match(selfRev.body.msg, /不能撤销当前/, "不能撤销自己这台");
+assert.equal((await jget("/admin/devices/revoke?id=zzzz", lA.data.token)).body.status, 0, "坏编号被拒");
+assert.equal((await jget("/admin/devices/revoke?id=" + ls.body.data.devices.find((d) => d.name === "平板").id, l2.data.token)).code, 403, "普通设备撤销不了别人");
+// 最后一个管理员不能被撤销（命令行也一样）；有第二个管理员时可以
+const lB = await login(cr2.body.data.code);
+assert.equal((await jget("/admin/devices/revoke?id=" + selfId, lB.data.token)).code, 200, "有另一个管理员时，可以撤销管理员");
+assert.throws(() => cli("revoke", "运维 2"), /最后一个管理员/, "最后一个管理员撤销不了");
+assert.equal((await jget("/admin/devices", lB.data.token)).code, 200, "最后一个管理员仍然有效");
 // 限流只针对「登录输错连接码」：没带令牌的普通请求只是 401，不会把客户端锁在门外
 let last = 0; for (let i = 0; i < 25; i++) last = (await fetch(B + "/library/ids")).status;
 assert.equal(last, 401, "大量未登录请求仍是 401，而不是 429");
