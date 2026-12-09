@@ -63,6 +63,10 @@ try {
   assert.ok(c[cfgIdx].includes('"enabled":false'), "连接成功后停用内置 NAS 服务：" + c.join(" | "));
   assert.ok(cfgIdx > loginIdx, "登录成功之后才停用");
 
+  // 2a) 时序：片库一挂载就发请求，此时必须已经登录完（否则请求被拒，用户得手动点刷新）
+  await page.waitForFunction(() => (window.__feedLoads || 0) >= 1);
+  assert.equal(await page.evaluate(() => window.__unauthFeed || 0), 0, "片库首次请求发出时已经登录：没有被「未授权」拒绝的请求");
+
   // 2b) 连接码被停用 / 会话失效（服务器返回「未授权」）：回到输码页并说明原因
   await page.evaluate(() => { window.__calls.length = 0; window.dispatchEvent(new Event("hghubx:auth-lost")); });
   await page.getByText("这台设备的连接码已失效，请重新输入").waitFor();

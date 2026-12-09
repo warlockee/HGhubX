@@ -293,30 +293,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const code = parseConnectCode(raw);
     try {
       const next = await api.gateOpen(code ? DEFAULT_SERVER : raw);
-      setGate(next);
-      setSiteBase(next.base);
-      setUser(null);
-      setStack([]);
-      setTabRaw("home");
-      setLoginOpen(false);
-      setLineEpoch((n) => n + 1);
+      // 连接码：必须先登录完，再让界面切到片库——片库一挂载就会发请求，没登录时会被服务器拒绝，之后没人重新加载，用户得手动点刷新
+      let loggedIn: User | null = null;
       if (code) {
         try {
           const res = await api.login("设备", code);
-          setUser(res.user as User);
-          // 连接成功才停用内置 NAS 服务：否则每次启动它都会把接入地址抢回本机（没挂载 NAS 时还会卡在启动失败页）
-          if (nasRef.current.enabled) setNas(await api.nasConfigure(false, nasRef.current.media_dir, nasRef.current.port).catch(() => nasRef.current));
+          loggedIn = res.user as User;
         } catch (e) {
-          // 连接码不对：回到输入页，不留下半接入的状态
-          const empty = await api.gateReset().catch(() => null);
-          if (empty) setGate(empty);
-          setSiteBase("");
+          // 连接码不对：回到输入页，不留下半接入的状态（界面还没切走，只需复位 Rust 侧的门牌）
+          await api.gateReset().catch(() => null);
           const detail = (e as Error).message || "";
           if (/连接码|不正确|未授权|401/.test(detail)) throw new Error("连接码不正确，或已被停用");
           if (/dns|解析|连接|网络|timeout|超时|refused|error sending|请求失败|unreachable|tls|ssl/i.test(detail)) throw new Error("连不上服务器，请检查网络后再试一次");
           throw new Error(detail ? `连接失败：${detail}` : "连接码不正确，或已被停用");
         }
+        // 连接成功才停用内置 NAS 服务：否则每次启动它都会把接入地址抢回本机（没挂载 NAS 时还会卡在启动失败页）
+        if (nasRef.current.enabled) setNas(await api.nasConfigure(false, nasRef.current.media_dir, nasRef.current.port).catch(() => nasRef.current));
       }
+      setUser(loggedIn);   // 先于 setGate：media_key 在片库第一次请求前就位
+      setGate(next);
+      setSiteBase(next.base);
+      setStack([]);
+      setTabRaw("home");
+      setLoginOpen(false);
+      setLineEpoch((n) => n + 1);
       api.boot().then(applyBoot).catch(() => {});
     } catch (e) {
       const msg = (e as Error).message || "接入失败";
