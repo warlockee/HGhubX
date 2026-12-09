@@ -1,35 +1,44 @@
-# 部署到常开机器（alien-hub）：
-#   mkdir -p /data/hghubx/cache && cp deploy/compose.yml /data/hghubx/ && cd /data/hghubx
-#   echo "HGHUBX_TOKEN=$(openssl rand -hex 24)" > .env && chmod 600 .env   # 只是会话签名密钥，不能登录；换掉它会让所有设备重新输入连接码
-#   docker exec hghubx-nas node codes.mjs add "设备名"   # 给每台设备发连接码
-#   docker compose up -d --build        # build 上下文见下面 build.context
+# HGhubX 服务端：Docker + NAS 的挂载地址，就这些。
+#   1) cp .env.example .env       填 NAS 的地址、共享路径、账号密码
+#   2) docker compose up -d --build
+#   3) docker compose logs hghubx  里面有第一个管理员设备的连接码；在客户端首屏输入即可
+# 之后在 App「设置 → 设备管理」里给其它设备创建设备号，不需要再碰命令行。
+#
+# NAS 共享由 Docker 直接挂载（宿主机不用配 fstab，需要装 cifs-utils：apt install cifs-utils）。
+# 影片在本机目录而不是 NAS？把下面 media 卷换成：  driver_opts: { type: none, o: bind, device: /你的/影片目录 }
+#
+# 从外网访问（不用开路由器端口）：在 Cloudflare Zero Trust 建 Tunnel，Public Hostname 指向 http://hghubx:8080，
+# 把 token 写进 .env 的 TUNNEL_TOKEN，然后  docker compose --profile tunnel up -d
 services:
   hghubx:
-    build:
-      context: ./nas-backend
-    image: hghubx-nas:latest
-    container_name: hghubx-nas
+    build: ../nas-backend
+    image: ${HGHUBX_IMAGE:-hghubx-nas:latest}
     restart: unless-stopped
-    user: "1000:1000"
     environment:
-      HGHUBX_TOKEN: ${HGHUBX_TOKEN:?请在 .env 里设置 HGHUBX_TOKEN}
-      MEDIA_DIR: /nas/misc
-      CACHE_DIR: /cache
-      HGHUBX_CODES: /codes/codes.json   # 设备连接码清单：docker exec hghubx-nas node codes.mjs add "设备名"
-      HGHUBX_PUBLIC_URL: https://media.infer.ing
-      CACHE_MAX_GB: "40"
+      HGHUBX_PUBLIC_URL: ${HGHUBX_PUBLIC_URL:-https://你的域名}   # 只用于命令行提示里显示服务器地址
     volumes:
-      # 影片所在的 SMB 共享（宿主机已挂载）；只读，rslave 让宿主机重新挂载后容器能跟上
-      - type: bind
-        source: /mnt/nas/buffalo-share2
-        target: /nas
-        read_only: true
-        bind: { propagation: rslave }
-      - ./cache:/cache
-      - ./codes:/codes
+      - media:/media:ro
+      - data:/data
     ports:
-      # 先只开给局域网测试；外网入口走 Cloudflare Tunnel，不开路由器端口
-      - "192.168.68.112:17680:8080"
+      - "${HGHUBX_BIND:-127.0.0.1}:${HGHUBX_PORT:-17680}:8080"   # 默认只开给本机；局域网要访问就把 HGHUBX_BIND 设成 0.0.0.0
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+  cloudflared:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [hghubx]
+
+volumes:
+  data:
+  media:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//${NAS_HOST:?在 .env 里写 NAS_HOST}/${NAS_PATH:?在 .env 里写 NAS_PATH}"
+      o: "addr=${NAS_HOST},username=${NAS_USER:-guest},password=${NAS_PASS:-},vers=${NAS_VERS:-3.0},uid=1000,gid=1000,ro"

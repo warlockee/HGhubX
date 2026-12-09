@@ -4,7 +4,19 @@
 
     node server.mjs /path/to/media --port 8080 [--cache ./cache] [--cache-max-gb 20]
 
-## 随应用启动（推荐）
+## 部署成服务（Docker，推荐）
+Docker + NAS 的挂载地址，就这些：
+
+    cd deploy && cp .env.example .env     # 填 NAS_HOST / NAS_PATH / NAS_USER / NAS_PASS（老 NAS 加 NAS_VERS=2.0）
+    docker compose up -d --build
+    docker compose logs hghubx            # 里面有第一个管理员设备的连接码
+
+- NAS 的 SMB 共享由 Docker 直接挂载，宿主机不用配 fstab（装 `cifs-utils` 即可）。缓存、设备连接码清单、会话签名密钥都在 `data` 卷里，会话签名密钥自动生成。
+- 客户端首屏输入连接码就能连上；之后在 App「设置 → 设备管理」里给其它设备创建设备号，或撤销丢失的设备。命令行兜底：`docker compose exec hghubx node codes.mjs add "设备名" [--admin] | list | revoke | set-admin`。
+- 外网访问：在 Cloudflare Zero Trust 建 Tunnel（Public Hostname → `http://hghubx:8080`），把 token 写进 `.env` 的 `TUNNEL_TOKEN`，`docker compose --profile tunnel up -d`，不用开路由器端口。
+- 没设 `DATA_DIR`（直接 `node server.mjs`）时仍是原来的「内网信任」模式，不做鉴权。
+
+## 随应用启动（桌面端本机用）
 HGhubX 桌面端内置了对这个后端的托管：「设置 → 本机 NAS 服务」（或首屏的「把本机媒体目录作为片源」）里填好媒体目录并启用后，
 应用每次启动都会自动拉起后端、把接入地址指向 `http://127.0.0.1:17680/`，应用退出（包括崩溃）时后端一并退出。
 - 启动期间显示启动页：检查环境 → 启动服务 → 扫描媒体库 → 就绪；失败时给出原因（未装 Node / ffmpeg、目录未挂载、端口被占用等）并可重试或改用手动地址。

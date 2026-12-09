@@ -23,7 +23,9 @@ const argv = process.argv.slice(2);
 const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def; };
 const MEDIA_DIR = path.resolve(argv.find((a, i) => !a.startsWith("--") && !(argv[i - 1] || "").startsWith("--")) || process.env.MEDIA_DIR || "./media");
 const PORT = Number(opt("port", process.env.PORT || 8080));
-const CACHE_DIR = path.resolve(opt("cache", process.env.CACHE_DIR || path.join(path.dirname(new URL(import.meta.url).pathname), "cache")));
+// DATA_DIR（Docker 里是 /data）：缓存、连接码清单、会话签名密钥都放这一个目录，部署时只需要挂载它
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : "";
+const CACHE_DIR = path.resolve(opt("cache", process.env.CACHE_DIR || (DATA_DIR ? path.join(DATA_DIR, "cache") : path.join(path.dirname(new URL(import.meta.url).pathname), "cache"))));
 // 字幕组件（whisper 模型 / 翻译模型 / Python 环境）所在目录，由 setup-subtitles.sh 安装
 const MODELS_DIR = path.resolve(opt("models-dir", process.env.MODELS_DIR || path.join(CACHE_DIR, "models")));
 const CACHE_MAX_BYTES = Number(opt("cache-max-gb", process.env.CACHE_MAX_GB || 20)) * 1024 ** 3;
@@ -33,16 +35,25 @@ const IMAGE_EXT = [".jpg", ".jpeg", ".png", ".webp"];
 const OTHER = "其他";
 
 /* ───────────── 鉴权（可选） ─────────────
- * 设置 HGHUBX_TOKEN + HGHUBX_CODES 后，除 /health 外一律要令牌；都不设则保持原来的「内网信任」行为。
+ * 设了 DATA_DIR（或 HGHUBX_CODES）就开启：除 /health 外一律要令牌；都不设则保持原来的「内网信任」行为。
  * 令牌来源（任一）：请求头 Authorization: Bearer <会话令牌>，或路径前缀 /k/<会话令牌>/…
  * 路径前缀是给 <img>/<video>/HLS 用的：m3u8 里的相对分片地址会自动继承这个前缀。
  * 登录口令只能是设备连接码；登录成功发放该设备的会话令牌。 */
-// HGHUBX_TOKEN 只是内部「签名密钥」：会话令牌 = HMAC(它, 连接码)。它不能当密码登录，也不能当令牌用——
+// 签名密钥只是内部用的：会话令牌 = HMAC(它, 连接码)。它不能当密码登录，也不能当令牌用——
 // 想让一台设备进来，只有给它发连接码（node codes.mjs add "设备名"）。密钥换了，所有设备的会话都会失效。
-const AUTH_SECRET = process.env.HGHUBX_TOKEN || "";
-const CODES_FILE = process.env.HGHUBX_CODES || "";   // 设备连接码清单（codes.mjs 维护）；可随时吊销单个设备
+const CODES_FILE = process.env.HGHUBX_CODES || (DATA_DIR ? path.join(DATA_DIR, "codes.json") : ""); // 设备连接码清单（codes.mjs / App 里的「设备管理」维护）
+// 签名密钥：没手动设 HGHUBX_TOKEN 就自动生成一个存在清单旁边（secret 文件），重启后保持不变，设备不用重新输码
+let AUTH_SECRET = process.env.HGHUBX_TOKEN || "";
+if (!AUTH_SECRET && CODES_FILE) {
+  const f = path.join(path.dirname(path.resolve(CODES_FILE)), "secret");
+  try { AUTH_SECRET = fs.readFileSync(f, "utf8").trim(); } catch {}
+  if (!AUTH_SECRET) {
+    AUTH_SECRET = crypto.randomBytes(32).toString("hex");
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, AUTH_SECRET, { mode: 0o600 });
+  }
+}
 const AUTH_ON = !!(AUTH_SECRET || CODES_FILE);
-if (CODES_FILE && !AUTH_SECRET) { console.error("[auth] 设置了 HGHUBX_CODES 就必须同时设置 HGHUBX_TOKEN（会话签名密钥）"); process.exit(1); }
 if (AUTH_SECRET && !CODES_FILE) console.warn("[auth] 只设了 HGHUBX_TOKEN、没设 HGHUBX_CODES：没有任何连接码，所有请求都会被拒绝");
 const sessionOf = (seed) => crypto.createHmac("sha256", AUTH_SECRET).update(seed).digest("hex").slice(0, 40);
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -629,6 +640,13 @@ process.on("exit", killJobs);
 if (process.env.HGHUBX_PARENT_PID) {
   const parent = Number(process.env.HGHUBX_PARENT_PID);
   setInterval(() => { try { process.kill(parent, 0); } catch { killJobs(); process.exit(0); } }, 2000).unref();
+}
+
+// 第一次启动、还没有任何设备：自动建第一个管理员设备并把连接码打印出来（之后在 App「设备管理」里建其它设备）
+if (CODES_FILE && listDevices(CODES_FILE).filter((d) => !d.revoked).length === 0) {
+  const { code } = addDevice(CODES_FILE, "管理员", { admin: true });
+  const bar = "═".repeat(52);
+  console.log(`\n${bar}\n  还没有设备，已创建第一个管理员设备。\n\n      连接码：${formatCode(code)}\n\n  在客户端首屏输入它即可。之后在 App「设置 → 设备管理」\n  里给其它设备创建设备号。忘了这个码：\n      docker compose exec hghubx node codes.mjs show 管理员\n${bar}\n`);
 }
 
 await scan();
