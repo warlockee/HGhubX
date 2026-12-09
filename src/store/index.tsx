@@ -336,6 +336,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSiteBase("");
   }, []);
 
+  /* 旧版本存下的连接码会话没有 media_key（字幕 / 片库接口要用它拼前缀）：启动后补取一次账号信息 */
+  const mediaKeyRefreshed = useRef(false);
+  useEffect(() => {
+    if (mediaKeyRefreshed.current || !user || user.media_key || !gate.activated) return;
+    if (!gate.base.startsWith(DEFAULT_SERVER)) return;
+    mediaKeyRefreshed.current = true;
+    api.me().then((u) => { if (u?.media_key) setUser((cur) => (cur ? { ...cur, media_key: u.media_key } : cur)); }).catch(() => {});
+  }, [user, gate.activated, gate.base]);
+
   /* 服务器说「未授权」（连接码被停用 / 会话失效）：回到输码页并说明原因，而不是停在一个到处报错的片库里 */
   const authLostRef = useRef(false);
   const userRef = useRef(user);

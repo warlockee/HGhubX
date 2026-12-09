@@ -58,7 +58,15 @@ await new Promise((r) => setTimeout(r, 2200));
 assert.equal((await fetch(B + `/k/${l1.data.token}/library/status`)).status, 401, "吊销后该设备的会话立即失效");
 assert.equal((await login(code1)).status, 0, "吊销后该码不能再登录");
 assert.equal((await fetch(B + `/k/${l2.data.token}/library/status`)).status, 200, "其它设备不受影响");
-// 暴力尝试被限流
-let last = 0; for (let i = 0; i < 12; i++) last = (await fetch(B + "/library/ids")).status;
-assert.equal(last, 429, "连续失败后限流");
+// 限流只针对「登录输错连接码」：没带令牌的普通请求只是 401，不会把客户端锁在门外
+let last = 0; for (let i = 0; i < 25; i++) last = (await fetch(B + "/library/ids")).status;
+assert.equal(last, 401, "大量未登录请求仍是 401，而不是 429");
+assert.equal((await login(code2)).status, 1, "这些未登录请求之后，正确的连接码照样能登录");
+// 连续输错 10 次：该来源登录被锁一阵，提示说明原因；已登录的设备不受影响
+for (let i = 0; i < 10; i++) assert.equal((await login("WRONGWRONG12")).status, 0);
+const locked = await login("WRONGWRONG12");
+assert.match(locked.msg, /尝试次数过多/, "连续输错后锁定登录");
+assert.match((await login(code2)).msg, /尝试次数过多/, "锁定期间连正确的码也先不受理");
+assert.equal((await fetch(B + `/k/${l2.data.token}/library/status`)).status, 200, "已登录的设备不受登录限流影响");
+assert.equal((await fetch(B + "/library/status", { headers: { Authorization: `Bearer ${l2.data.token}` } })).status, 200);
 console.log("nas-auth: all checks passed"); done(0);

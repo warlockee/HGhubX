@@ -491,12 +491,13 @@ const server = http.createServer(async (req, res) => {
     if (AUTH_ON && url.pathname !== "/health") {
       const ip = clientIp(req);
       const deny = (code, msg) => void res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify({ status: 0, msg }));
-      if (blocked(ip)) return deny(429, "尝试次数过多，请稍后再试");
       const pre = /^\/k\/([^/]+)(\/.*)?$/.exec(url.pathname);
       let sess = sessionFor(bearer(req));
       if (!sess && pre) { sess = sessionFor(decodeURIComponent(pre[1])); if (sess) url.pathname = pre[2] || "/"; }
       const isLogin = req.method === "POST" && url.pathname === "/api/edge/request";
-      if (!sess && !isLogin) { noteFail(ip); return deny(401, "未授权"); }
+      // 没令牌的请求只是被拒绝，不计入「猜密码」：客户端启动时的几个未登录请求不能把自己锁在门外。
+      // 只有登录时输错连接码才计数（见下面的登录分支）；已登录的设备永远不受限流影响。
+      if (!sess && !isLogin) return deny(401, "未授权");
       if (sess) base = `${origin}/k/${sess}`;
       req.session = sess;
       req.authed = !!sess;
@@ -511,14 +512,16 @@ const server = http.createServer(async (req, res) => {
       if (AUTH_ON && !req.authed) {
         // 未带令牌的信封只允许登录；口令 = 设备连接码（或管理员密钥）
         const lp = String(env.path || "").split("?")[0];
-        const sess = lp === "/api/account/loginByPassword" ? sessionForPassword(body?.password) : "";
+        const isLoginPath = lp === "/api/account/loginByPassword";
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        if (isLoginPath && blocked(req.clientIp)) { res.end(JSON.stringify(fail("尝试次数过多，请 10 分钟后再试"))); return; }
+        const sess = isLoginPath ? sessionForPassword(body?.password) : "";
         if (sess) {
           const name = codes().bySession.get(sess)?.name || body?.username || "NAS";
           res.end(JSON.stringify(ok({ token: sess, user: { ...USER, username: name, nickname: name, media_key: sess } })));
         } else {
-          noteFail(req.clientIp);
-          res.end(JSON.stringify(fail(lp === "/api/account/loginByPassword" ? "连接码不正确" : "未授权")));
+          if (isLoginPath) noteFail(req.clientIp);   // 只有输错连接码才计数
+          res.end(JSON.stringify(fail(isLoginPath ? "连接码不正确" : "未授权")));
         }
         return;
       }
