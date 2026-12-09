@@ -37,9 +37,9 @@ export default function SourceGate() {
           </div>
         </div>
 
-        <div className="text-[17px] font-semibold">接入地址</div>
+        <div className="text-[17px] font-semibold">连接码</div>
         <div className="text-[12px] text-mut mt-1.5 leading-relaxed">
-          输入地址后即可开始使用。地址只保存在本机，可随时在设置中更换。
+          输入服务器发给这台设备的连接码即可开始使用（形如 XXXX-XXXX-XXXX）。也可以粘贴自己的接入地址。内容只保存在本机，可随时在设置中更换。
         </div>
 
         <form onSubmit={submit} className="mt-5">
@@ -50,8 +50,8 @@ export default function SourceGate() {
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(); } }}
-              placeholder="粘贴或输入地址"
-              aria-label="接入地址"
+              placeholder="连接码，或接入地址"
+              aria-label="连接码或接入地址"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -69,7 +69,7 @@ export default function SourceGate() {
         </form>
 
         <div className="text-[10.5px] text-dim mt-6 leading-relaxed">
-          不校验地址格式，也不探测服务器；输入什么就连接什么。
+          连接码只用于验证这台设备；不是连接码的输入按地址处理，不校验格式。
         </div>
         {!isMobile && (
           <button onClick={() => setNasOpen(true)} className="mt-4 text-[12px] text-primary pressable">

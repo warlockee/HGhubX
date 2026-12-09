@@ -169,6 +169,8 @@ export type UserProfile = {
 };
 
 export type User = {
+  /** 带鉴权的服务才有：拼 /sub、/library 路径前缀（/k/<media_key>/…）用 */
+  media_key?: string;
   id: number;
   username: string;
   nickname: string;

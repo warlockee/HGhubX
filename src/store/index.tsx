@@ -6,6 +6,7 @@ import type { BootInfo, GateState, NasStatus, User } from "../types";
 import type { SubMode } from "../subtitles";
 import { libraryApi, LIBRARY_POLL_MS } from "../library";
 import { dequeue, enqueue, promote, type QueueItem } from "../queue";
+import { DEFAULT_SERVER, parseConnectCode, setMediaKey } from "../connectCode";
 
 export type Platform = "android" | "ios" | "windows" | "macos" | "linux";
 export type Theme = "dark" | "light";
@@ -219,6 +220,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [tab, setTabRaw] = useState<Tab>("home");
   const [stack, setStack] = useState<Page[]>([]);
   const [user, setUser] = useState<User | null>(null);
+  setMediaKey(user?.media_key); // 渲染期同步：子组件的 effect 先于这里的 effect 执行
   const [loginOpen, setLoginOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [lineEpoch, setLineEpoch] = useState(0);
@@ -285,8 +287,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!raw) { setGateError("请输入接入地址"); throw new Error("请输入接入地址"); }
     setGateBusy(true);
     setGateError("");
+    // 设备连接码：服务器地址内置，输入这一串就同时完成接入与登录
+    const code = parseConnectCode(raw);
     try {
-      const next = await api.gateOpen(raw);
+      const next = await api.gateOpen(code ? DEFAULT_SERVER : raw);
       setGate(next);
       setSiteBase(next.base);
       setUser(null);
@@ -294,6 +298,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setTabRaw("home");
       setLoginOpen(false);
       setLineEpoch((n) => n + 1);
+      if (code) {
+        try {
+          const res = await api.login("设备", code);
+          setUser(res.user as User);
+        } catch (e) {
+          // 连接码不对：回到输入页，不留下半接入的状态
+          const empty = await api.gateReset().catch(() => null);
+          if (empty) setGate(empty);
+          setSiteBase("");
+          const detail = (e as Error).message || "";
+          throw new Error(/连接码|码不正确|未授权|401/.test(detail) || !detail ? "连接码不正确，或已被停用" : `连接失败：${detail}`);
+        }
+      }
       api.boot().then(applyBoot).catch(() => {});
     } catch (e) {
       const msg = (e as Error).message || "接入失败";

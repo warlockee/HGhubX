@@ -366,6 +366,8 @@ const subs = createSubtitles({
 /* ───────────── 数据映射 ───────────── */
 
 const ok = (data) => ({ status: 1, data });
+/** base 形如 https://host/k/<会话>：取出会话令牌，客户端拼 /sub、/library 的路径前缀用（无鉴权时为空） */
+const mediaKey = (base) => { const m = /\/k\/([^/]+)$/.exec(base); return m ? { media_key: m[1] } : {}; };
 const fail = (msg) => ({ status: 0, msg });
 const AUTHOR = { id: 1, name: "NAS", avatar: null, followers: 0 };
 const USER = { id: 1, username: "nas", nickname: "NAS", avatar: "", avatar_color: "#0b6e99", counts: {} };
@@ -403,7 +405,7 @@ async function route(method, rawPath, body, base) {
   if (p === "/api/account/loginByPassword" || p === "/api/account/registerByPassword")
     return ok({ token: AUTH_SECRET ? SESSION : crypto.randomBytes(16).toString("hex"), user: { ...USER, username: body?.username || "nas", nickname: body?.username || "NAS" } });
   if (p === "/api/account/logout") return ok({});
-  if (p === "/api/account/me") return ok(USER);
+  if (p === "/api/account/me") return ok({ ...USER, ...mediaKey(base) });
 
   if (p === "/api/videos") return ok(paged(all, q, base));
   if ((m = p.match(/^\/api\/videos\/category\/(.+)$/))) { const c = decodeURIComponent(m[1]); return ok(paged(all.filter((v) => v.category === c || v.tags.includes(c)), q, base)); }
@@ -513,7 +515,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
         if (sess) {
           const name = codes().bySession.get(sess)?.name || body?.username || "NAS";
-          res.end(JSON.stringify(ok({ token: sess, user: { ...USER, username: name, nickname: name } })));
+          res.end(JSON.stringify(ok({ token: sess, user: { ...USER, username: name, nickname: name, media_key: sess } })));
         } else {
           noteFail(req.clientIp);
           res.end(JSON.stringify(fail(lp === "/api/account/loginByPassword" ? "连接码不正确" : "未授权")));

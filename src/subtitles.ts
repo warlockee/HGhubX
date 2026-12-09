@@ -1,4 +1,5 @@
 import { directMedia } from "./api";
+import { keyed } from "./connectCode";
 
 /** 内置 NAS 后端的字幕接口（本地语音识别 + 翻译）。全是 GET + JSON，经本地媒体代理访问。
  *  其它数据源没有这些接口：capabilities 取不到就当作“不支持”，界面里不显示字幕入口。 */
@@ -30,7 +31,7 @@ export const langName = (code?: string) => LANGS.find((l) => l.code === code)?.n
 
 async function getJson<T>(base: string, path: string): Promise<T> {
   // 带时间戳：本地代理和 WebView 都会按 URL 缓存小响应，状态类接口必须每次不同
-  const url = `${base.replace(/\/+$/, "")}${path}${path.includes("?") ? "&" : "?"}_=${Date.now()}`;
+  const url = `${base.replace(/\/+$/, "")}${keyed(path)}${path.includes("?") ? "&" : "?"}_=${Date.now()}`;
   const res = await fetch(directMedia(url));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json() as Promise<T>;

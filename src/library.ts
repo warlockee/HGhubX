@@ -1,11 +1,12 @@
 import { directMedia } from "./api";
+import { keyed } from "./connectCode";
 
 /** 内置 NAS 后端的片库接口（GET + JSON，经本地媒体代理访问）。其它数据源没有这些接口：取不到就当不支持。 */
 export type LibStatus = { version: string; count: number; categories: number; scannedAt: number; scanning: boolean };
 
 async function getJson<T>(base: string, path: string): Promise<T> {
   // 带时间戳：本地代理和 WebView 都会按 URL 缓存小响应
-  const url = `${base.replace(/\/+$/, "")}${path}?_=${Date.now()}`;
+  const url = `${base.replace(/\/+$/, "")}${keyed(path)}?_=${Date.now()}`;
   const res = await fetch(directMedia(url));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json() as Promise<T>;

@@ -1,0 +1,43 @@
+import { createRoot } from "react-dom/client";
+import SourceGate from "../src/components/SourceGate";
+import { AppProvider } from "../src/store";
+import "../src/index.css";
+
+// 门牌页 + 连接码：Tauri IPC 被 mock，记录收到的 gate_open / api_login 调用。
+const w = window as unknown as { __calls: { cmd: string; args: unknown }[] };
+w.__calls = [];
+let activated = false;
+Object.assign(window, {
+  __TAURI_INTERNALS__: {
+    metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
+    transformCallback: () => 1,
+    invoke(cmd: string, args: Record<string, unknown> = {}) {
+      if (!["gate_state", "app_boot", "debug_log", "plugin:event|listen", "nas_status"].includes(cmd)) w.__calls.push({ cmd: cmd === "data_call" ? `data:${(args.command as { cmd?: string })?.cmd}` : cmd, args });
+      switch (cmd) {
+        case "gate_state": return Promise.resolve({ base: "", adapter: "edge_v1", activated });
+        case "gate_open": activated = true; return Promise.resolve({ base: String(args.address).includes("://") ? String(args.address) : `https://${args.address}/`, adapter: "edge_v1", activated: true });
+        case "gate_reset": activated = false; return Promise.resolve({ base: "", adapter: "edge_v1", activated: false });
+        case "data_call": {
+          const c = (args.command || {}) as Record<string, unknown>;
+          if (c.cmd === "boot") return Promise.resolve({ user: null, logged_in: false, base: "" });
+          if (c.cmd === "login") {
+            if (c.password === "9AGZ469SDH4D") return Promise.resolve({ user: { id: 1, username: "设备", nickname: "设备", media_key: "k".repeat(40) } });
+            return Promise.reject("连接码不正确");
+          }
+          return Promise.resolve({});
+        }
+        case "app_boot": return Promise.resolve({ user: null, logged_in: false, base: "" });
+        case "nas_status": return Promise.resolve({ state: "disabled", enabled: false, message: "", port: 17680, media_dir: "", base: "", videos: 0, categories: 0, log: [] });
+        case "debug_log": return Promise.resolve();
+        case "plugin:event|listen": return Promise.resolve(1);
+        default: return Promise.resolve({});
+      }
+    },
+  },
+});
+
+createRoot(document.querySelector("#root")!).render(
+  <AppProvider>
+    <div style={{ position: "relative", width: 900, height: 700 }}><SourceGate /></div>
+  </AppProvider>,
+);
