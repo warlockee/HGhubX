@@ -24,6 +24,7 @@ Object.assign(window, {
           if (c.cmd === "boot") return Promise.resolve({ user: null, logged_in: false, base: "" });
           if (c.cmd === "login") {
             if (c.password === "9AGZ469SDH4D") return Promise.resolve({ user: { id: 1, username: "设备", nickname: "设备", media_key: "k".repeat(40) } });
+            if (c.password === "NNNNNNNNNNNN") return Promise.reject("error sending request ← dns error ← DNS 解析失败");
             return Promise.reject("连接码不正确");
           }
           return Promise.resolve({});

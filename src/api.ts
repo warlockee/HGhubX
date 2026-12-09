@@ -90,6 +90,8 @@ async function call<T>(cmd: string, command: DataCommand): Promise<T> {
     const msg = typeof e === "string" ? e : "请求失败，请检查网络";
     const status = /^HTTP (\d{3})\b/.exec(msg)?.[1];
     const networkish = !status && NET_FAIL.test(msg);
+    // 服务器明确说「未授权」（连接码被停用等）：通知外壳回到输码页。登录本身的失败由登录界面自己提示。
+    if (/^未授权$/.test(msg.trim()) && cmd !== "api_login") window.dispatchEvent(new Event("hghubx:auth-lost"));
     // 落盘完整错误链（dns error / connection refused / 证书错误…），toast 只显示截断版
     logLine(`[api] ${cmd} → ${msg}`);
     tracePlayback("api.fail", { cmd, err: msg, status: status ?? null, networkish });

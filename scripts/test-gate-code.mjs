@@ -44,6 +44,11 @@ try {
   await input().press("Backspace");
   await page.getByText("连接码不正确，或已被停用").waitFor({ state: "hidden" });
 
+  // 1b) 网络不通：说「连不上服务器」，而不是让人以为是码错了
+  await input().fill("NNNN-NNNN-NNNN");
+  await page.getByText("连不上服务器，请检查网络后再试一次").waitFor();
+  assert.equal(await page.getByText("连接码不正确，或已被停用").count(), 0, "网络问题不提示码错误");
+
   // 2) 正确的连接码：整串粘贴（小写、带空格），输满自动连接，不用点按钮
   await page.evaluate(() => { window.__calls.length = 0; });
   await input().fill(" 9agz 469s dh4d ");
@@ -57,6 +62,11 @@ try {
   const cfgIdx = c.findIndex((x) => x.startsWith("nas_configure:")), loginIdx = c.findIndex((x) => x.startsWith("data:login:"));
   assert.ok(c[cfgIdx].includes('"enabled":false'), "连接成功后停用内置 NAS 服务：" + c.join(" | "));
   assert.ok(cfgIdx > loginIdx, "登录成功之后才停用");
+
+  // 2b) 连接码被停用 / 会话失效（服务器返回「未授权」）：回到输码页并说明原因
+  await page.evaluate(() => { window.__calls.length = 0; window.dispatchEvent(new Event("hghubx:auth-lost")); });
+  await page.getByText("这台设备的连接码已失效，请重新输入").waitFor();
+  assert.ok((await calls()).some((x) => x.startsWith("gate_reset")), "失效后复位门牌");
 
   // 3) 粘贴的是网址：自动换到「接入地址」，不会被当成连接码；原样交给 gate_open，不触发登录
   await page.reload(); await input().waitFor();

@@ -312,7 +312,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (empty) setGate(empty);
           setSiteBase("");
           const detail = (e as Error).message || "";
-          throw new Error(/连接码|码不正确|未授权|401/.test(detail) || !detail ? "连接码不正确，或已被停用" : `连接失败：${detail}`);
+          if (/连接码|不正确|未授权|401/.test(detail)) throw new Error("连接码不正确，或已被停用");
+          if (/dns|解析|连接|网络|timeout|超时|refused|error sending|请求失败|unreachable|tls|ssl/i.test(detail)) throw new Error("连不上服务器，请检查网络后再试一次");
+          throw new Error(detail ? `连接失败：${detail}` : "连接码不正确，或已被停用");
         }
       }
       api.boot().then(applyBoot).catch(() => {});
@@ -333,6 +335,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTabRaw("home");
     setSiteBase("");
   }, []);
+
+  /* 服务器说「未授权」（连接码被停用 / 会话失效）：回到输码页并说明原因，而不是停在一个到处报错的片库里 */
+  const authLostRef = useRef(false);
+  const userRef = useRef(user);
+  userRef.current = user;
+  useEffect(() => {
+    const onLost = () => {
+      if (authLostRef.current || !userRef.current?.media_key) return; // 只处理连接码会话；其它数据源的未授权照旧由各处自己提示
+      authLostRef.current = true;
+      api.logout().catch(() => {});
+      void resetGate().then(() => setGateError("这台设备的连接码已失效，请重新输入"))
+        .finally(() => { window.setTimeout(() => { authLostRef.current = false; }, 3000); });
+    };
+    window.addEventListener("hghubx:auth-lost", onLost);
+    return () => window.removeEventListener("hghubx:auth-lost", onLost);
+  }, [resetGate]);
 
   /* 内置 NAS 服务状态：先读一次快照，再订阅 Rust 推送；启动中每秒兜底拉取，防止事件在订阅前就发完 */
   useEffect(() => {
