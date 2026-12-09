@@ -137,7 +137,7 @@ export default function BrowseDrawer({ wide, onReveal }: { wide: boolean; onReve
     </div>
     <aside ref={asideRef} role="complementary" aria-label="片库与队列" aria-hidden={!open && drag == null}
       {...(!open && drag == null ? { inert: true } : {})}
-      className="absolute top-0 bottom-0 right-0 z-30 flex flex-col bg-black/80 backdrop-blur-xl text-white border-l border-white/10"
+      className={`absolute top-0 bottom-0 right-0 z-30 flex flex-col text-white border-l border-white/10 ${wide ? "bg-black/80 backdrop-blur-xl" : "bg-[#0a0a0a]"}`}
       style={{ width: wide ? WIDE_W : "min(100%, 420px)", paddingTop: "var(--sat, 0px)", transform: `translateX(${offset}px)`,
         transition: drag != null ? "none" : "transform 300ms cubic-bezier(.32,.72,0,1)", visibility: !open && drag == null ? undefined : "visible" }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setBrowse({ open: false }); } }}>
@@ -168,7 +168,7 @@ export default function BrowseDrawer({ wide, onReveal }: { wide: boolean; onReve
               ))}
             </div>
           )}
-          <div ref={listRef} onScroll={onScroll} className="flex-1 overflow-y-auto px-3 pb-4 space-y-2">
+          <div ref={listRef} onScroll={onScroll} className={`flex-1 overflow-y-auto px-3 ${wide ? "pb-4" : "pb-28"} space-y-2`}>
             {items.map((v) => (
               <div key={v.id} className="flex items-center gap-2.5 p-1.5 rounded-(--r-md) hover:bg-white/8 group">
                 <button onClick={() => playNow(toItem(v))} className="flex items-center gap-2.5 flex-1 min-w-0 text-left" title="立即播放">
@@ -198,7 +198,7 @@ export default function BrowseDrawer({ wide, onReveal }: { wide: boolean; onReve
               <button onClick={() => { clearQueue(); toast("已清空队列", "info"); }} className="flex items-center gap-1 px-2.5 h-7 rounded-full bg-white/10 hover:bg-white/20 pressable text-white"><ITrash size={13} />清空</button>
             )}
           </div>
-          <div className="flex-1 overflow-y-auto px-3 pb-4 space-y-2">
+          <div className={`flex-1 overflow-y-auto px-3 ${wide ? "pb-4" : "pb-28"} space-y-2`}>
             {queue.map((v, i) => (
               <div key={v.id} className="flex items-center gap-2.5 p-1.5 rounded-(--r-md) bg-white/5">
                 <span className="w-5 text-center text-[11px] text-white/45 shrink-0">{i + 1}</span>

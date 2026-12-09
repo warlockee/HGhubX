@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, platform as envPlatform } from "../api";
+import { api, isMobile, platform as envPlatform } from "../api";
 import { isStrictSecurity, setStrictSecurity as setHtmlStrictSecurity, setSiteBase } from "../html";
 import { appDataKey } from "../branding";
 import type { BootInfo, GateState, NasStatus, User } from "../types";
@@ -551,7 +551,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [jump, setJump] = useState<{ id: number; n: number } | null>(null);
   /* 一打开就把片库抽屉展开（先看分类），之后记不记得由用户当次操作决定，不持久化 */
-  const [browse, setBrowseState] = useState<{ open: boolean; tab: "browse" | "queue" }>({ open: true, tab: "browse" });
+  const [browse, setBrowseState] = useState<{ open: boolean; tab: "browse" | "queue" }>({ open: !isMobile, tab: "browse" }); // 桌面宽屏默认展开；手机上抽屉盖在画面上，默认收起
   const setBrowse = useCallback((v: Partial<{ open: boolean; tab: "browse" | "queue" }>) => setBrowseState((b) => ({ ...b, ...v })), []);
   const enqueueItem = useCallback((item: QueueItem, next = false) => setP((s) => ({ ...s, queue: enqueue(s.queue, item, next) })), []);
   const dequeueItem = useCallback((id: number) => setP((s) => ({ ...s, queue: dequeue(s.queue, id) })), []);

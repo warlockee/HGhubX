@@ -3,7 +3,8 @@
  * 客户端只需要这一串：服务器地址内置，输入后自动接入并登录。
  * 也认二维码 / 链接形式：hghubx://connect?c=XXXXXXXXXXXX
  */
-export const DEFAULT_SERVER = "https://media.infer.ing";
+/** 内置服务器地址；测试包可在构建时用 VITE_HGHUBX_SERVER 指到测试服务器（如模拟器里的 http://10.0.2.2:18080） */
+export const DEFAULT_SERVER: string = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_HGHUBX_SERVER || "https://media.infer.ing";
 
 /** Crockford base32 归一：忽略大小写、横线和空格，O→0，I/L→1 */
 const norm = (s: string) => s.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");

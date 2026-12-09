@@ -140,7 +140,7 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
     <div className="absolute inset-0 bg-black overflow-hidden">
       {items.length ? (
         /* 桌面宽屏：抽屉展开时把播放区让出来（不盖住画面）；窄屏抽屉是盖在上面的 */
-        <div className="absolute top-0 bottom-0 left-0" style={{ right: wide ? reveal.px : 0, transition: reveal.dragging ? "none" : "right 300ms cubic-bezier(.32,.72,0,1)" }}>
+        <div className="absolute top-0 bottom-0 left-0" style={{ zIndex: 0, right: wide ? reveal.px : 0, transition: reveal.dragging ? "none" : "right 300ms cubic-bezier(.32,.72,0,1)" }}>
           <Feed videoIds={ids} mode="home" startPaused active={active} bottomInset={bottomInset} onCurrent={onCurrent} jumpTo={jump}
             onNearEnd={() => { if (!loading && !done && Date.now() >= retryAt.current) load(page + 1); }} />
         </div>
@@ -155,7 +155,7 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
       )}
       {!browse.open && (
         <button onClick={() => setBrowse({ open: true })} title="片库与队列 (Q)" aria-label="片库与队列"
-          className="absolute z-20 right-3 flex items-center gap-1.5 px-3 h-9 rounded-full bg-black/55 backdrop-blur text-white text-[12.5px] font-semibold pressable hover:bg-black/70"
+          className={`absolute z-20 ${wide ? "right-3" : "left-3"} flex items-center gap-1.5 px-3 h-9 rounded-full bg-black/55 backdrop-blur text-white text-[12.5px] font-semibold pressable hover:bg-black/70`}
           style={{ top: "calc(var(--sat, 0px) + 12px)" }}>
           <IList size={15} />片库{queue.length > 0 && <span className="px-1.5 rounded-full bg-white text-black text-[11px]">{queue.length}</span>}
         </button>

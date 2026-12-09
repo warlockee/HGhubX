@@ -3,6 +3,7 @@ import { APP_NAME } from "../branding";
 import { useStore } from "../store";
 import { isMobile } from "../api";
 import { formatCode, looksLikeAddress, sanitizeCode } from "../connectCode";
+import { pasteText } from "../clipboard";
 import { ILink, Logo } from "../icons";
 import NasDialog from "./NasDialog";
 
@@ -46,7 +47,7 @@ export default function SourceGate() {
 
   const paste = async () => {
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await pasteText();
       if (!text.trim()) { setPasteHint("剪贴板是空的，请先复制连接码"); return; }
       onType(text);
     } catch {

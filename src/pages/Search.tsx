@@ -6,7 +6,6 @@ import { Masonry, RankRow } from "../components/cards";
 import { Empty } from "../components/ui";
 import { IBack, IClose, IFireF, IRefresh, ISearch, ITrophy } from "../icons";
 
-const HOT_TAGS = ["都市", "逆袭", "古风", "系统", "后宫", "校园", "仙侠", "职场", "大男主", "御姐", "脑洞", "奇幻"];
 
 export default function Search({ active, wide }: { active: boolean; wide: boolean }) {
   const { push, searchHist, addSearch, clearSearchHist, toast } = useStore();
@@ -22,6 +21,18 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   /* 请求序号：新关键词或清空时自增，过期请求的结果直接丢弃 */
   const seqRef = useRef(0);
   const [hotWords, setHotWords] = useState<HotWord[]>([]);
+  /* 「分类」：取自这个片库真实有的分类（顶层文件夹），点一下就按它搜 */
+  const [cats, setCats] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    api.tags().then((res) => {
+      if (!alive) return;
+      const seen = new Set<string>();
+      for (const g of res?.categories || []) for (const t of g.tags || []) { const n = t.name || t.slug; if (n) seen.add(n); }
+      setCats([...seen]);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   /* 移动端进入搜索页不自动聚焦：iOS 会立刻弹键盘遮住内容（#20）。
      桌面端没有软键盘，聚焦便于直接打字。 */
@@ -130,24 +141,20 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
 
             <div className="mt-5 rounded-(--r-md) bg-s2 p-3.5 a-rise">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-on/90"><IFireF size={15} className="text-primary" />热门题材</span>
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-on/90"><IFireF size={15} className="text-primary" />分类</span>
                 <button onClick={() => push({ kind: "ranks" })} className="text-[11px] text-primary font-semibold pressable">完整榜单 ›</button>
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
-                {HOT_TAGS.map((t) => (
+                {cats.map((t) => (
                   <button key={t} onClick={() => { setQ(t); submit(t); }}
                     className="px-3 h-7 rounded-(--r-ctl) bg-s3 text-[12px] text-on/85 pressable">{t}</button>
                 ))}
               </div>
             </div>
 
-            <div className="flex items-center justify-between mt-6 mb-2.5">
-              <span className="text-[13px] font-bold text-on">为你推荐</span>
-              <button onClick={() => submit(HOT_TAGS[Math.floor(Math.random() * HOT_TAGS.length)])}
-                className="flex items-center gap-1 text-[11.5px] text-mut pressable"><IRefresh size={13} />换一批</button>
-            </div>
+            <div className="mt-6" />
             <p className="text-[11.5px] text-dim leading-relaxed">
-              输入关键词后按回车搜索，也可以点上面的题材直接看片单。
+              输入片名或分类后按回车搜索，也可以点上面的分类直接看片单。
             </p>
           </>
         ) : (
@@ -166,7 +173,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
             ) : loading ? (
               <div className="flex justify-center py-12"><div className="w-8 h-8 spinner" /></div>
             ) : (
-              <Empty icon={<ISearch size={26} />} title={err || "没有找到相关内容"} sub="换个关键词试试，比如「都市」「逆袭」"
+              <Empty icon={<ISearch size={26} />} title={err || "没有找到相关内容"} sub={cats.length ? `换个关键词试试，比如「${cats[0]}」` : "换个关键词试试"}
                 action="看看热榜" onAction={() => push({ kind: "ranks" })} />
             )}
           </>
