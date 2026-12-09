@@ -176,8 +176,8 @@ export default function Settings({ onBack, wide }: { onBack: () => void; wide: b
             <button onClick={() => setLineOpen(true)} className="w-full flex items-center gap-3 px-3.5 py-3 text-left pressable">
               <span className="w-8 h-8 rounded-full bg-s3 flex items-center justify-center text-primary"><IBoltF size={16} /></span>
               <div className="flex-1 min-w-0">
-                <div className="text-[12.5px] text-on">接入地址</div>
-                <div className="text-[10.5px] text-mut truncate">{lineBase ? hostOf(lineBase) : "未设置"}</div>
+                <div className="text-[12.5px] text-on">服务器连接</div>
+                <div className="text-[10.5px] text-mut truncate">{lineBase ? hostOf(lineBase) : "未连接"}</div>
               </div>
               <IChevR size={15} className="text-mut" />
             </button>

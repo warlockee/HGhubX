@@ -23,13 +23,13 @@ export default function GateDialog({ open, onClose }: { open: boolean; onClose: 
         <div className="flex items-center gap-2.5">
           <span className="w-8 h-8 rounded-full bg-s3 flex items-center justify-center text-primary"><ILink size={16} /></span>
           <div>
-            <div className="text-[14px] font-bold text-on">连接码或接入地址</div>
-            <div className="text-[10.5px] text-mut mt-0.5">输入设备连接码（XXXX-XXXX-XXXX）或接入地址，只保存在本机</div>
+            <div className="text-[14px] font-bold text-on">连接码</div>
+            <div className="text-[10.5px] text-mut mt-0.5">输入这台设备的连接码，只保存在本机</div>
           </div>
         </div>
         <div className={`mt-4 flex items-center gap-2 h-11 rounded-(--r-md) bg-s3 border px-3 ${gateError ? "border-danger/60" : "border-s4/60"}`}>
           <ILink size={15} className="text-mut shrink-0" />
-          <input value={value} onChange={(e) => setValue(e.target.value)} aria-label="连接码或接入地址" placeholder="XXXX-XXXX-XXXX 或 https://…"
+          <input value={value} onChange={(e) => setValue(e.target.value)} aria-label="连接码" placeholder="XXXX-XXXX-XXXX"
             autoCapitalize="none" autoCorrect="off" spellCheck={false}
             className="flex-1 min-w-0 bg-transparent outline-none text-[13px]" />
         </div>
@@ -42,7 +42,7 @@ export default function GateDialog({ open, onClose }: { open: boolean; onClose: 
           </button>
         </div>
         <button onClick={() => { void resetGate().then(onClose); }}
-          className="mt-3 w-full text-center text-[11px] text-mut pressable">清除接入地址</button>
+          className="mt-3 w-full text-center text-[11px] text-mut pressable">断开并清除连接码</button>
       </div>
     </Modal>
   );

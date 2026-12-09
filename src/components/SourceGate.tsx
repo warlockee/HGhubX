@@ -11,7 +11,7 @@ import NasDialog from "./NasDialog";
  * - 一个大输入框，自动转大写、自动加横线、忽略空格 / 大小写 / 易混字符；
  * - 输满 12 位自动连接，不需要再点按钮；整串粘贴也一样；
  * - 出错用人话说明原因，并给「再试一次」；
- * - 接入地址 / 本机 NAS 这些高级选项收在最下面。
+ * - 界面上只讲连接码；粘贴进来的网址仍会被识别（见 onType），但不再提供入口。
  */
 export default function SourceGate() {
   const { activateGate, gateBusy, gateError, gateReady } = useStore();
@@ -136,9 +136,6 @@ export default function SourceGate() {
               </button>
             </div>
 
-            <button onClick={() => setAdvanced(true)} className="mt-9 text-[12px] text-dim pressable underline underline-offset-4">
-              没有连接码？使用接入地址或本机媒体目录
-            </button>
           </>
         ) : (
           <>
@@ -173,7 +170,7 @@ export default function SourceGate() {
               </button>
             )}
             <button onClick={() => { setAdvanced(false); setEdited(true); }} className="mt-6 text-[12px] text-dim pressable underline underline-offset-4">
-              返回输入连接码
+              返回
             </button>
           </>
         )}

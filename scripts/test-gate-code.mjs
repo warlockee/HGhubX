@@ -71,12 +71,9 @@ try {
   assert.ok(c.some((x) => x.includes("https://example.com:8080")), "地址原样交给 gate_open");
   assert.ok(!c.some((x) => x.startsWith("data:login")), "地址不触发连接码登录");
 
-  // 4) 高级入口：点「没有连接码？」也能手动输地址，并能返回
+  // 4) 首屏不再提供「接入地址」入口
   await page.reload(); await input().waitFor();
-  await page.getByRole("button", { name: /没有连接码/ }).click();
-  await page.getByLabel("接入地址").waitFor();
-  await page.getByRole("button", { name: "返回输入连接码" }).click();
-  await input().waitFor();
+  assert.equal(await page.getByText(/接入地址|没有连接码/).count(), 0, "首屏不出现接入地址的字样");
 
   assert.deepEqual(pageErrors, [], `页面不应抛错：${pageErrors.join(" | ")}`);
   console.log("gate-code: all checks passed");
