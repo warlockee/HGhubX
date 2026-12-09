@@ -1,6 +1,7 @@
 # 部署到常开机器（alien-hub）：
 #   mkdir -p /data/hghubx/cache && cp deploy/compose.yml /data/hghubx/ && cd /data/hghubx
-#   echo "HGHUBX_TOKEN=$(openssl rand -hex 24)" > .env && chmod 600 .env
+#   echo "HGHUBX_TOKEN=$(openssl rand -hex 24)" > .env && chmod 600 .env   # 只是会话签名密钥，不能登录；换掉它会让所有设备重新输入连接码
+#   docker exec hghubx-nas node codes.mjs add "设备名"   # 给每台设备发连接码
 #   docker compose up -d --build        # build 上下文见下面 build.context
 services:
   hghubx:

@@ -32,16 +32,18 @@ const IMAGE_EXT = [".jpg", ".jpeg", ".png", ".webp"];
 const OTHER = "其他";
 
 /* ───────────── 鉴权（可选） ─────────────
- * 设置 HGHUBX_TOKEN 后，除 /health 外一律要令牌；不设则保持原来的「内网信任」行为。
+ * 设置 HGHUBX_TOKEN + HGHUBX_CODES 后，除 /health 外一律要令牌；都不设则保持原来的「内网信任」行为。
  * 令牌来源（任一）：请求头 Authorization: Bearer <会话令牌>，或路径前缀 /k/<会话令牌>/…
  * 路径前缀是给 <img>/<video>/HLS 用的：m3u8 里的相对分片地址会自动继承这个前缀。
- * 会话令牌 = HMAC(HGHUBX_TOKEN)；登录接口校验密码（= HGHUBX_TOKEN）后发放，原始密钥也直接可用。 */
+ * 登录口令只能是设备连接码；登录成功发放该设备的会话令牌。 */
+// HGHUBX_TOKEN 只是内部「签名密钥」：会话令牌 = HMAC(它, 连接码)。它不能当密码登录，也不能当令牌用——
+// 想让一台设备进来，只有给它发连接码（node codes.mjs add "设备名"）。密钥换了，所有设备的会话都会失效。
 const AUTH_SECRET = process.env.HGHUBX_TOKEN || "";
 const CODES_FILE = process.env.HGHUBX_CODES || "";   // 设备连接码清单（codes.mjs 维护）；可随时吊销单个设备
 const AUTH_ON = !!(AUTH_SECRET || CODES_FILE);
-const HMAC_KEY = AUTH_SECRET || "hghubx-codes-only";
-const sessionOf = (seed) => crypto.createHmac("sha256", HMAC_KEY).update(seed).digest("hex").slice(0, 40);
-const SESSION = AUTH_SECRET ? sessionOf("hghubx-session-v1") : "";
+if (CODES_FILE && !AUTH_SECRET) { console.error("[auth] 设置了 HGHUBX_CODES 就必须同时设置 HGHUBX_TOKEN（会话签名密钥）"); process.exit(1); }
+if (AUTH_SECRET && !CODES_FILE) console.warn("[auth] 只设了 HGHUBX_TOKEN、没设 HGHUBX_CODES：没有任何连接码，所有请求都会被拒绝");
+const sessionOf = (seed) => crypto.createHmac("sha256", AUTH_SECRET).update(seed).digest("hex").slice(0, 40);
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 /** 连接码规范化：忽略大小写、横线空格，容易混的字符按 Crockford 规则归一（O→0，I/L→1） */
 const normCode = (c) => String(c || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
@@ -65,15 +67,13 @@ function codes() {
   } catch { CODES = { ...CODES, at: Date.now() }; }
   return CODES;
 }
-/** 令牌 → 会话令牌（无效返回 ""）。接受：会话令牌、原始密钥、某个有效连接码的会话 */
+/** 令牌 → 会话令牌（无效返回 ""）。只认某个有效连接码对应的会话 */
 function sessionFor(t) {
   if (!t) return "";
-  if (AUTH_SECRET && (safeEq(t, SESSION) || safeEq(t, AUTH_SECRET))) return SESSION;
   return codes().bySession.has(t) ? t : "";
 }
-/** 登录口令（连接码或原始密钥）→ 会话令牌 */
+/** 登录口令（只能是设备连接码）→ 会话令牌 */
 function sessionForPassword(pw) {
-  if (AUTH_SECRET && safeEq(pw ?? "", AUTH_SECRET)) return SESSION;
   const e = codes().byCode.get(normCode(pw));
   return e ? e.session : "";
 }
@@ -403,7 +403,7 @@ async function route(method, rawPath, body, base) {
   let m;
 
   if (p === "/api/account/loginByPassword" || p === "/api/account/registerByPassword")
-    return ok({ token: AUTH_SECRET ? SESSION : crypto.randomBytes(16).toString("hex"), user: { ...USER, username: body?.username || "nas", nickname: body?.username || "NAS" } });
+    return ok({ token: crypto.randomBytes(16).toString("hex"), user: { ...USER, username: body?.username || "nas", nickname: body?.username || "NAS" } });
   if (p === "/api/account/logout") return ok({});
   if (p === "/api/account/me") return ok({ ...USER, ...mediaKey(base) });
 
@@ -510,7 +510,7 @@ const server = http.createServer(async (req, res) => {
       let body = null;
       if (env.body) try { body = JSON.parse(Buffer.from(env.body, "base64").toString()); } catch {}
       if (AUTH_ON && !req.authed) {
-        // 未带令牌的信封只允许登录；口令 = 设备连接码（或管理员密钥）
+        // 未带令牌的信封只允许登录；口令 = 设备连接码
         const lp = String(env.path || "").split("?")[0];
         const isLoginPath = lp === "/api/account/loginByPassword";
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });

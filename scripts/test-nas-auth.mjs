@@ -1,4 +1,4 @@
-// NAS 后端鉴权：设了 HGHUBX_TOKEN 后，没令牌一律 401，登录要对密码，媒体地址带 /k/<会话> 前缀
+// NAS 后端鉴权：没令牌一律 401；只有设备连接码能登录（HGHUBX_TOKEN 只是内部签名密钥，不能当密码）；媒体地址带 /k/<会话> 前缀
 import { spawn, execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,6 +9,9 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-auth-"));
 fs.mkdirSync(path.join(dir, "media", "分类"), { recursive: true });
 fs.writeFileSync(path.join(dir, "media", "分类", "a.mp4"), Buffer.alloc(4096, 1));
 const CODES = path.join(dir, "codes.json");
+const cli = (...a) => execFileSync("node", ["nas-backend/codes.mjs", ...a], { env: { ...process.env, HGHUBX_CODES: CODES }, encoding: "utf8" });
+const out1 = cli("add", "手机"), out2 = cli("add", "平板");
+const code1 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out1)[1], code2 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out2)[1];
 const PORT = 18000 + Math.floor(Math.random() * 1000), SECRET = "s3cret-" + Math.random().toString(36).slice(2);
 const srv = spawn("node", ["nas-backend/server.mjs", path.join(dir, "media"), "--port", String(PORT), "--cache", path.join(dir, "cache")], { env: { ...process.env, HGHUBX_TOKEN: SECRET, HGHUBX_CODES: CODES }, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
@@ -16,6 +19,7 @@ const done = (code) => { srv.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, 
 process.on("uncaughtException", (e) => { console.error(e, "\n--- server log\n" + log); done(1); });
 const B = `http://127.0.0.1:${PORT}`;
 const env = (p, body, h = {}, method = "GET") => fetch(B + "/api/edge/request", { method: "POST", headers: h, body: JSON.stringify({ method, path: p, body: body ? Buffer.from(JSON.stringify(body)).toString("base64") : "", content_type: "application/json" }) });
+const login = async (pw) => (await (await env("/api/account/loginByPassword", { username: "x", password: pw }, {}, "POST")).json());
 for (let i = 0; i < 100; i++) { try { if ((await fetch(B + "/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
 
 assert.equal(await (await fetch(B + "/health")).text(), "ok\n", "health 公开但不泄露片库规模");
@@ -26,8 +30,10 @@ let r = await (await env("/api/videos")).json();
 assert.equal(r.status, 0, "未登录的信封被拒");
 r = await (await env("/api/account/loginByPassword", { username: "a", password: "bad" }, {}, "POST")).json();
 assert.equal(r.status, 0, "密码错误不发令牌");
-r = await (await env("/api/account/loginByPassword", { username: "a", password: SECRET }, {}, "POST")).json();
-assert.equal(r.status, 1); const tok = r.data.token; assert.ok(tok && tok !== SECRET, "发的是会话令牌，不是原始密钥");
+assert.equal((await login(SECRET)).status, 0, "管理员密钥（HGHUBX_TOKEN）不能当密码登录");
+assert.equal((await fetch(B + "/library/status", { headers: { Authorization: `Bearer ${SECRET}` } })).status, 401, "管理员密钥也不能直接当令牌用");
+r = await login(code1);
+assert.equal(r.status, 1); const tok = r.data.token; assert.ok(tok && tok !== SECRET && tok !== code1.replace(/-/g, ""), "发的是会话令牌，不是密钥也不是连接码");
 r = await (await env("/api/videos", null, { Authorization: `Bearer ${tok}`, "x-forwarded-proto": "https", host: "media.example" })).json();
 assert.equal(r.status, 1); assert.ok(r.data.items.length === 1);
 assert.match(r.data.items[0].cover, new RegExp(`^https://127\\.0\\.0\\.1:${PORT}/k/${tok}/media/cover/\\d+\\.jpg$`), "媒体地址带令牌前缀，并跟随 X-Forwarded-Proto");
@@ -36,12 +42,7 @@ assert.equal((await fetch(B + "/k/" + "0".repeat(40) + "/library/status")).statu
 assert.equal((await fetch(B + `/k/${tok}/library/status`)).status, 200, "对的前缀访问 /library");
 assert.equal((await fetch(B + "/library/status", { headers: { Authorization: `Bearer ${tok}` } })).status, 200, "Bearer 也行");
 // 设备连接码：12 位，每台设备一个，能单独吊销
-const cli = (...a) => execFileSync("node", ["nas-backend/codes.mjs", ...a], { env: { ...process.env, HGHUBX_CODES: CODES }, encoding: "utf8" });
-const out1 = cli("add", "手机"), out2 = cli("add", "平板");
-const code1 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out1)[1], code2 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out2)[1];
 assert.ok(code1.length <= 15 && code1 !== code2, "连接码不超过 15 位且互不相同");
-await new Promise((r) => setTimeout(r, 2200)); // 服务 2 秒内重读清单
-const login = async (pw) => (await (await env("/api/account/loginByPassword", { username: "x", password: pw }, {}, "POST")).json());
 const l1 = await login(code1), l2 = await login(code2);
 assert.equal(l1.status, 1); assert.equal(l2.status, 1);
 assert.notEqual(l1.data.token, l2.data.token, "不同设备的会话令牌不同");
