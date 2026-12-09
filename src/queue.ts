@@ -1,7 +1,7 @@
 /** 播放队列（“接下来播放”）：一个跨页面共享的有序列表，和首页主播放器配合。
  *  纯函数，便于测试；状态存放在 store 里。 */
 
-export type QueueItem = { id: number; title: string; cover: string };
+export type QueueItem = { id: number; title: string; cover: string; /** 副标题（分类 · 时长），队列里显示；老数据没有 */ meta?: string };
 
 /** 加入队列。next=true 排到最前（下一个就播），否则排到末尾；已在队列里的先移除再放，避免重复。 */
 export function enqueue(q: readonly QueueItem[], item: QueueItem, next = false): QueueItem[] {

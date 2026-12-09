@@ -55,7 +55,7 @@ try {
   await drawer.waitFor();
   const settle = (ms = 400) => page.waitForTimeout(ms);
   const rows = () => drawer.locator("button[title='立即播放']");
-  const titles = async () => (await drawer.locator("div.clamp-2").allInnerTexts()).map((t) => t.trim());
+  const titles = async () => (await drawer.locator("div.clamp-2").allInnerTexts()).map((t) => t.replace(/正在播放$/, "").trim()); // 当前在播的那部会带「正在播放」小标记
   const curTitle = () => page.evaluate(() => (window).__plays.slice(-1)[0]);
   const queueTab = () => drawer.getByRole("button", { name: /^队列/ });
 
@@ -115,9 +115,19 @@ try {
   const [A, B, C, D] = [201, 202, 203, 204, 205, 206].filter((n) => n !== nowId);
 
   // 2) 加入队列：Film 203 到队尾，Film 205 设为下一个
-  const addEnd = (n) => drawer.locator("div.group", { hasText: `Film ${n}` }).getByRole("button", { name: /加入队列|已在队列/ });
+  const addEnd = (n) => drawer.locator("div.group", { hasText: `Film ${n}` }).getByRole("button", { name: "加入队列" });
   const addNext = (n) => drawer.locator("div.group", { hasText: `Film ${n}` }).getByRole("button", { name: "下一个播放" });
   await addEnd(A).click(); await addNext(B).click(); await settle(200);
+  assert.match(await queueTab().innerText(), /队列 · 2/);
+  // 当前在播的那部带「正在播放」；它的「＋」不会入队（否则一轮到就被消掉，像是点了没反应）
+  const nowRow = drawer.locator("div.group", { hasText: `Film ${nowId}` });
+  assert.ok(await nowRow.getByText("正在播放").isVisible(), "当前在播的片带「正在播放」标记");
+  await nowRow.getByRole("button", { name: "加入队列" }).click(); await settle(150);
+  assert.match(await queueTab().innerText(), /队列 · 2/, "当前这部点「＋」不入队");
+  // 「＋」是开关：已在队列的再点一次就拿掉，按钮名也跟着变
+  await drawer.locator("div.group", { hasText: `Film ${A}` }).getByRole("button", { name: "从队列移除" }).click(); await settle(150);
+  assert.match(await queueTab().innerText(), /队列 · 1/, "再点一次「＋」把它从队列里拿掉");
+  await addEnd(A).click(); await settle(200);
   assert.match(await queueTab().innerText(), /队列 · 2/);
   await queueTab().click(); await settle(200);
   assert.deepEqual(await titles(), [`Film ${B}`, `Film ${A}`], "下一个排最前，加入排队尾");
@@ -128,7 +138,9 @@ try {
   assert.deepEqual(await titles(), [`Film ${A}`, `Film ${B}`]);
   await drawer.locator("div.bg-white\\/5", { hasText: `Film ${B}` }).getByRole("button", { name: "从队列移除" }).click(); await settle(150);
   assert.deepEqual(await titles(), [`Film ${A}`]);
-  await drawer.getByRole("button", { name: /清空/ }).click(); await settle(150);
+  await drawer.getByRole("button", { name: /^清空$/ }).click(); await settle(150);
+  assert.deepEqual(await titles(), [`Film ${A}`], "清空要确认：第一次点只是变成「确认清空」");
+  await drawer.getByRole("button", { name: /确认清空/ }).click(); await settle(150);
   assert.deepEqual(await titles(), []);
   assert.match(await drawer.innerText(), /队列是空的/);
 

@@ -3,30 +3,37 @@ import { api } from "../api";
 import type { VideoCard } from "../types";
 import { useStore } from "../store";
 import { Img } from "./ui";
-import { IClose, INext, IPlayF, IPlus, ISearch, ITrash, IChevronUp } from "../icons";
+import { ICheck, IClose, INext, IPlayF, IPlus, ISearch, ITrash, IChevronUp } from "../icons";
 import type { QueueItem } from "../queue";
 
 type Channel = { cate: string; name: string };
 const PAGE = 30;
 const ALL = "__all__";
-const toItem = (v: VideoCard): QueueItem => ({ id: v.id, title: v.title, cover: v.cover });
+const toItem = (v: VideoCard): QueueItem => ({ id: v.id, title: v.title, cover: v.cover, meta: [v.duration, ...(v.tags || []).slice(0, 2)].filter(Boolean).join(" · ") });
 
 const Thumb = ({ src }: { src: string }) => (
   <div className="relative w-[84px] shrink-0 rounded-(--r-sm) overflow-hidden bg-s1" style={{ aspectRatio: "16 / 10" }}><Img src={src} /></div>
 );
-const Btn = ({ title, onClick, children, on = false }: { title: string; onClick: () => void; children: React.ReactNode; on?: boolean }) => (
+/** 圆形图标按钮；手机上加一行小字（图标本身看不出用途）。disabled = 灰掉但仍可点（点了给提示）。 */
+const Btn = ({ title, onClick, children, on = false, label, dim = false }: { title: string; onClick: () => void; children: React.ReactNode; on?: boolean; label?: string; dim?: boolean }) => (
   <button title={title} aria-label={title} onClick={(e) => { e.stopPropagation(); onClick(); }}
-    className={`w-8 h-8 rounded-full flex items-center justify-center pressable ${on ? "bg-white/90 text-black" : "bg-white/10 text-white hover:bg-white/20"}`}>
-    {children}
+    className={`${label ? "min-w-8 px-2.5 gap-1 text-[11.5px] font-medium" : "w-8"} h-8 rounded-full flex items-center justify-center pressable ${on ? "bg-white/90 text-black" : "bg-white/10 text-white hover:bg-white/20"} ${dim ? "opacity-40" : ""}`}>
+    {children}{label && <span className="whitespace-nowrap">{label}</span>}
   </button>
 );
 
+/** 当前正在播的那一部的小标记 */
+const NowTag = () => <span className="ml-1.5 px-1.5 py-0.5 rounded bg-white/90 text-black text-[10px] font-semibold align-middle whitespace-nowrap">正在播放</span>;
 
 /** 主播放器旁边的“片库 / 队列”抽屉：边看边逛，把想看的加进队列。
  *  播放器一直在后面播，这里只负责挑片子，所以不会打断当前的视频。 */
 const WIDE_W = 380;
-export default function BrowseDrawer({ wide, onReveal }: { wide: boolean; onReveal?: (px: number, dragging: boolean) => void }) {
-  const { browse, setBrowse, queue, enqueue, dequeue, promote, clearQueue, playNow, toast, libraryEpoch } = useStore();
+export default function BrowseDrawer({ wide, onReveal, currentId }: { wide: boolean; onReveal?: (px: number, dragging: boolean) => void; currentId?: number }) {
+  const { browse, setBrowse, queue, enqueue, dequeue, promote, clearQueue, playNow: storePlayNow, toast, libraryEpoch, clean, fs } = useStore();
+  /* 手机上抽屉盖住了整个屏幕：点了「立即播放」就收起来，让人看到它开始播了 */
+  const playNow = (item: QueueItem) => { storePlayNow(item); if (!wide) setBrowse({ open: false }); };
+  const [confirmClear, setConfirmClear] = useState(false);
+  useEffect(() => { if (!confirmClear) return undefined; const t = window.setTimeout(() => setConfirmClear(false), 3000); return () => window.clearTimeout(t); }, [confirmClear]);
   const { open, tab } = browse;
 
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -129,12 +136,12 @@ export default function BrowseDrawer({ wide, onReveal }: { wide: boolean; onReve
   return (
     <>
     {/* 收起时贴在右缘的把手：点一下展开，或向左拖出来 */}
-    <div data-grip role="button" aria-label="拉出片库" title="拉出片库"
+    {wide && <div data-grip role="button" aria-label="拉出片库" title="拉出片库"
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
       className="absolute z-20 right-0 top-1/2 -translate-y-1/2 w-[18px] h-[72px] rounded-l-xl bg-black/55 backdrop-blur flex items-center justify-center cursor-grab touch-none"
       style={{ opacity: open || drag != null ? 0 : 1, pointerEvents: open || drag != null ? "none" : "auto", transition: "opacity 200ms" }}>
       <span className="block w-[3px] h-8 rounded-full bg-white/60" />
-    </div>
+    </div>}
     <aside ref={asideRef} role="complementary" aria-label="片库与队列" aria-hidden={!open && drag == null}
       {...(!open && drag == null ? { inert: true } : {})}
       className={`absolute top-0 bottom-0 right-0 z-30 flex flex-col text-white border-l border-white/10 ${wide ? "bg-black/80 backdrop-blur-xl" : "bg-[#0a0a0a]"}`}
@@ -171,16 +178,22 @@ export default function BrowseDrawer({ wide, onReveal }: { wide: boolean; onReve
           <div ref={listRef} onScroll={onScroll} className={`flex-1 overflow-y-auto px-3 ${wide ? "pb-4" : "pb-28"} space-y-2`}>
             {items.map((v) => (
               <div key={v.id} className="flex items-center gap-2.5 p-1.5 rounded-(--r-md) hover:bg-white/8 group">
-                <button onClick={() => playNow(toItem(v))} className="flex items-center gap-2.5 flex-1 min-w-0 text-left" title="立即播放">
+                <button onClick={() => (v.id === currentId ? setBrowse({ open: false }) : playNow(toItem(v)))} className="flex items-center gap-2.5 flex-1 min-w-0 text-left" title="立即播放">
                   <Thumb src={v.cover} />
                   <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium clamp-2 leading-snug">{v.title}</div>
+                    <div className="text-[12.5px] font-medium clamp-2 leading-snug">{v.title}{v.id === currentId && <NowTag />}</div>
                     <div className="text-[10.5px] text-white/50 mt-0.5 clamp-1">{[v.duration, ...(v.tags || []).slice(0, 2)].filter(Boolean).join(" · ")}</div>
                   </div>
                 </button>
                 <div className="flex items-center gap-1 shrink-0">
-                  <Btn title="下一个播放" onClick={() => { enqueue(toItem(v), true); toast("将作为下一个播放", "info"); }}><INext size={14} /></Btn>
-                  <Btn title={inQueue(v.id) ? "已在队列（再点移到队尾）" : "加入队列"} on={inQueue(v.id)} onClick={() => { enqueue(toItem(v)); toast("已加入队列", "info"); }}><IPlus size={15} /></Btn>
+                  <Btn title="下一个播放" dim={v.id === currentId}
+                    onClick={() => { if (v.id === currentId) { toast("这一部正在播放", "info"); return; } enqueue(toItem(v), true); toast("已设为下一个播放", "info"); }}><INext size={14} /></Btn>
+                  <Btn title={inQueue(v.id) ? "从队列移除" : "加入队列"} on={inQueue(v.id)} dim={v.id === currentId}
+                    onClick={() => {
+                      if (v.id === currentId) { toast("这一部正在播放", "info"); return; }
+                      if (inQueue(v.id)) { dequeue(v.id); toast("已从队列移除", "info"); }
+                      else { enqueue(toItem(v)); toast(`已加入队列（第 ${queue.length + 1} 位）`, "info"); }
+                    }}>{inQueue(v.id) ? <ICheck size={15} /> : <IPlus size={15} />}</Btn>
                 </div>
               </div>
             ))}
@@ -195,7 +208,8 @@ export default function BrowseDrawer({ wide, onReveal }: { wide: boolean; onReve
             <span>{queue.length ? `接下来播放 ${queue.length} 部` : "队列是空的"}</span>
             <div className="flex-1" />
             {queue.length > 0 && (
-              <button onClick={() => { clearQueue(); toast("已清空队列", "info"); }} className="flex items-center gap-1 px-2.5 h-7 rounded-full bg-white/10 hover:bg-white/20 pressable text-white"><ITrash size={13} />清空</button>
+              <button onClick={() => { if (!confirmClear) { setConfirmClear(true); return; } setConfirmClear(false); clearQueue(); toast("已清空队列", "info"); }}
+                className={`flex items-center gap-1 px-2.5 h-7 rounded-full pressable ${confirmClear ? "bg-red-500 text-white font-semibold" : "bg-white/10 hover:bg-white/20 text-white"}`}><ITrash size={13} />{confirmClear ? "确认清空" : "清空"}</button>
             )}
           </div>
           <div className={`flex-1 overflow-y-auto px-3 ${wide ? "pb-4" : "pb-28"} space-y-2`}>
@@ -203,11 +217,14 @@ export default function BrowseDrawer({ wide, onReveal }: { wide: boolean; onReve
               <div key={v.id} className="flex items-center gap-2.5 p-1.5 rounded-(--r-md) bg-white/5">
                 <span className="w-5 text-center text-[11px] text-white/45 shrink-0">{i + 1}</span>
                 <Thumb src={v.cover} />
-                <div className="min-w-0 flex-1 text-[12.5px] font-medium clamp-2 leading-snug">{v.title}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12.5px] font-medium clamp-2 leading-snug">{v.title}</div>
+                  {v.meta && <div className="text-[10.5px] text-white/50 mt-0.5 clamp-1">{v.meta}</div>}
+                </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <Btn title="立即播放" onClick={() => playNow(v)}><IPlayF size={13} /></Btn>
-                  {i > 0 && <Btn title="移到最前" onClick={() => promote(v.id)}><IChevronUp size={14} /></Btn>}
-                  <Btn title="从队列移除" onClick={() => dequeue(v.id)}><IClose size={14} /></Btn>
+                  <Btn title="立即播放" label={wide ? undefined : "播放"} onClick={() => playNow(v)}><IPlayF size={13} /></Btn>
+                  {i > 0 && <Btn title="移到最前" label={wide ? undefined : "置顶"} onClick={() => promote(v.id)}><IChevronUp size={14} /></Btn>}
+                  <Btn title="从队列移除" label={wide ? undefined : "移除"} onClick={() => dequeue(v.id)}><IClose size={14} /></Btn>
                 </div>
               </div>
             ))}

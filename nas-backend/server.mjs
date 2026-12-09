@@ -449,7 +449,7 @@ async function route(method, rawPath, body, base, ctx = {}) {
     const kw = (q.get("q") || "").toLowerCase();
     return ok({ ...paged(all.filter((v) => v.title.toLowerCase().includes(kw) || v.tags.some((t) => t.toLowerCase().includes(kw))), q, base), keyword: q.get("q") || "" });
   }
-  if (p === "/api/search/hot") return ok({ items: LIBRARY.categories.slice(0, 8).map((c) => ({ word: c.name, heat: c.count })) });
+  if (p === "/api/search/hot") return ok({ items: [...LIBRARY.categories].sort((a, b) => b.count - a.count || collator.compare(a.name, b.name)).slice(0, 8).map((c) => ({ word: c.name, heat: c.count })) });
   if ((m = p.match(/^\/api\/ranks\/(\w+)$/)))
     return ok({ type: m[1], items: all.slice(0, 20).map((v, i) => ({ rank: i + 1, video_id: v.id, title: v.title, cover: `${base}/media/cover/${v.id}.jpg`, tags: v.tags, score: v.score, cate_name: v.category, episode_count: 1, is_finished: true, metric_label: "", metric_value: 0, metrics: {} })) });
   if (p === "/api/tags") {

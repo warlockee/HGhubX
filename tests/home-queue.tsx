@@ -47,8 +47,8 @@ Object.assign(window, {
 
 createRoot(document.querySelector("#root")!).render(
   <AppProvider>
-    <div style={{ position: "relative", width: 1200, height: 780 }}>
-      <Home active bottomInset={0} wide />
+    <div style={{ position: "relative", width: new URLSearchParams(location.search).has("narrow") ? "100vw" : 1200, height: new URLSearchParams(location.search).has("narrow") ? "100vh" : 780 }}>
+      <Home active bottomInset={0} wide={!new URLSearchParams(location.search).has("narrow")} />
     </div>
   </AppProvider>,
 );

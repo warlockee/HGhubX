@@ -183,6 +183,8 @@ type Store = {
   /** 立即播放：排到队首并让主播放器跳过去（n 每次 +1，保证重复点同一个也有反应） */
   jump: { id: number; n: number } | null;
   playNow: (item: QueueItem) => void;
+  /** 在首页主播放器里立刻播这一部（先回到首页、收掉当前叠着的页面）——搜索 / 分类等入口播完后也能接上队列 */
+  playInHome: (item: QueueItem) => void;
   /** 主播放器旁边的“片库 / 队列”抽屉 */
   browse: { open: boolean; tab: "browse" | "queue" };
   setBrowse: (v: Partial<{ open: boolean; tab: "browse" | "queue" }>) => void;
@@ -561,6 +563,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setP((s) => ({ ...s, queue: enqueue(s.queue, item, true) }));
     setJump((j) => ({ id: item.id, n: (j?.n ?? 0) + 1 }));
   }, []);
+  const playInHome = useCallback((item: QueueItem) => {
+    setStack([]);
+    setTabRaw("home");
+    playNow(item);
+  }, [playNow]);
   const setPreferHevc = useCallback((on: boolean) => {
     setP((s) => ({ ...s, preferHevc: on }));
   }, []);
@@ -582,7 +589,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     muteOnStartup: p.muteOnStartup, setMuteOnStartup,
     swipeEp: p.swipeEp, setSwipeEp,
     subMode: p.subMode, setSubMode,
-    queue: p.queue, enqueue: enqueueItem, dequeue: dequeueItem, promote: promoteItem, clearQueue, jump, playNow, browse, setBrowse,
+    queue: p.queue, enqueue: enqueueItem, dequeue: dequeueItem, promote: promoteItem, clearQueue, jump, playNow, playInHome, browse, setBrowse,
     preferHevc: p.preferHevc, setPreferHevc,
     searchHist: p.searchHist, addSearch, clearSearchHist,
     strictSecurity, strictSecurityReady, securityPending, cliRelaxed, setStrictSecurity,
@@ -591,7 +598,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     nas, nasLoaded, configureNas, restartNas,
   }), [theme, tab, setTab, stack, push, pop, user, loginOpen, logout,
     p, toggleLikeLocal, toggleFavLocal, toggleFollowLocal, addHistory, clearHistory,
-    setMuted, setMuteOnStartup, setSwipeEp, setSubMode, enqueueItem, dequeueItem, promoteItem, clearQueue, jump, playNow, browse, setBrowse, setPreferHevc, setVolume, addSearch, clearSearchHist, strictSecurity, strictSecurityReady, securityPending, cliRelaxed, setStrictSecurity,
+    setMuted, setMuteOnStartup, setSwipeEp, setSubMode, enqueueItem, dequeueItem, promoteItem, clearQueue, jump, playNow, playInHome, browse, setBrowse, setPreferHevc, setVolume, addSearch, clearSearchHist, strictSecurity, strictSecurityReady, securityPending, cliRelaxed, setStrictSecurity,
     toasts, toast, lineEpoch, libraryEpoch, refreshLibrary, theater, setTheater, fs, setFs, clean, setClean,
     gate, gateReady, gateBusy, gateError, activateGate, resetGate, nas, nasLoaded, configureNas, restartNas]);
 

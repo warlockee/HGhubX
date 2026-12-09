@@ -97,8 +97,9 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   const wake = useCallback(() => {
     setIdle(false);
     window.clearTimeout(idleTimer.current);
-    idleTimer.current = window.setTimeout(() => setIdle(true), 2800);
-  }, []);
+    // 只有桌面（鼠标）才自动隐藏；手机上全屏的控件由「点一下画面」显示 / 隐藏，不会自己消失
+    if (isDesktop) idleTimer.current = window.setTimeout(() => setIdle(true), 2800);
+  }, [isDesktop]);
   /* 刚打开时不计时：用户还没碰过鼠标就把播放 / 暂停按钮藏掉，落地页会像“没有控件”。
      之后任何鼠标移动（包括在旁边的片库抽屉里）都唤醒控件，静止 2.8s 才隐藏。 */
   useEffect(() => {
@@ -778,18 +779,9 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
       }
     }
     if (!cancelled && g.mode === "idle" && Date.now() - g.t < 260) {
-      // 双击 = 暂停/播放；单击 = 净屏/还原（延迟 230ms 等第二击）
-      if (lastTapRef.current.timer) {
-        window.clearTimeout(lastTapRef.current.timer);
-        lastTapRef.current.timer = null;
-        videoRef.current?.toggle();
-      } else {
-        lastTapRef.current.timer = window.setTimeout(() => {
-          lastTapRef.current.timer = null;
-          setClean((v) => !v);
-          if (!isDesktop && fs) setIdle((v) => !v);
-        }, 230) as unknown as number;
-      }
+      // 手机：全屏里点一下 = 显示 / 隐藏控件；其余时候点一下 = 播放 / 暂停（和绝大多数视频应用一致，不需要学双击）
+      if (!isDesktop && fs) setIdle((v) => !v);
+      else videoRef.current?.toggle();
     }
   };
 
@@ -1053,7 +1045,13 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                   onPlaying={() => { setPaused(false); setWaiting(false); setHold(false); }}
                   onPause={() => setPaused(true)}
                   onWaiting={() => setWaiting(true)}
-                  onEnded={() => { if (nextEp != null) pickEp(nextEp); else if (mode === "home" && store.queue.length) go(1); /* 队列里有排着的，播完自动接下一个 */ }}
+                  onEnded={() => {
+                    if (nextEp != null) pickEp(nextEp);
+                    else if (store.queue.length) {
+                      // 队列里有排着的，播完自动接下一个：首页里直接翻页，其它入口（搜索 / 分类…）回到首页主播放器去播
+                      if (mode === "home") go(1); else store.playInHome(store.queue[0]);
+                    }
+                  }}
                   onError={(m) => {
                     setErr(m);
                     if (preferHevc && hevcUrl) {
@@ -1295,11 +1293,15 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                     <p className="flex-1 min-w-0 text-[14px] font-semibold leading-snug hg-ink-2 hg-ov-shadow-strong clamp-2">{meta.title}</p>
                   </div>
                   <div className="relative pt-1.5 pb-2.5">
-                    <button onClick={() => setPanel("detail")}
-                      className="px-4 flex items-center gap-0.5 text-[10.5px] font-medium hg-ink-3 hg-ov-shadow-strong pressable">
-                      详情 · 第 {curEp} 集<IChevR size={11} />
-                    </button>
-                    <div ref={barRef} className="mx-4 mt-2 relative" style={{ height: 14, touchAction: "none" }}
+                    <div className="px-4 flex items-center justify-between">
+                      <button onClick={() => setPanel("detail")}
+                        className="flex items-center gap-0.5 text-[10.5px] font-medium hg-ink-3 hg-ov-shadow-strong pressable">
+                        详情 · 第 {curEp} 集<IChevR size={11} />
+                      </button>
+                      <span className="text-[11px] font-medium tabular-nums hg-ink-3 hg-ov-shadow-strong" aria-label="播放时间">{fmtTime(barPct != null ? barPct * (duration || 0) : time)} / {fmtTime(duration)}</span>
+                    </div>
+                    {/* 两端往里缩：贴着屏幕边缘的拖动会被系统当成「返回」手势，直接退出应用 */}
+                    <div ref={barRef} className="mx-7 mt-2 relative" style={{ height: 14, touchAction: "none" }}
                       onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp}>
                       {/* 轨道：几乎看不见，只暗示可拖动 */}
                       <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] rounded-full" style={{ background: "rgba(255,255,255,.1)" }}>

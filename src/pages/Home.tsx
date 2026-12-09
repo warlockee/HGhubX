@@ -20,7 +20,7 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export default function Home({ active, bottomInset, wide = true }: { active: boolean; bottomInset: number; wide?: boolean }) {
-  const { toast, lineEpoch, libraryEpoch, gate, queue, dequeue, jump, browse, setBrowse } = useStore();
+  const { toast, lineEpoch, libraryEpoch, gate, queue, dequeue, jump, browse, setBrowse, clean, fs } = useStore();
   const [items, setItems] = useState<VideoCard[]>([]);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -153,14 +153,14 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
       ) : (
         <div className="absolute inset-0 flex items-center justify-center"><div className="w-9 h-9 spinner" /></div>
       )}
-      {!browse.open && (
+      {!browse.open && !(!wide && (clean || fs)) && (
         <button onClick={() => setBrowse({ open: true })} title="片库与队列 (Q)" aria-label="片库与队列"
           className={`absolute z-20 ${wide ? "right-3" : "left-3"} flex items-center gap-1.5 px-3 h-9 rounded-full bg-black/55 backdrop-blur text-white text-[12.5px] font-semibold pressable hover:bg-black/70`}
           style={{ top: "calc(var(--sat, 0px) + 12px)" }}>
           <IList size={15} />片库{queue.length > 0 && <span className="px-1.5 rounded-full bg-white text-black text-[11px]">{queue.length}</span>}
         </button>
       )}
-      <BrowseDrawer wide={wide} onReveal={(px, dragging) => setReveal((r) => (r.px === px && r.dragging === dragging ? r : { px, dragging }))} />
+      <BrowseDrawer wide={wide} currentId={cur} onReveal={(px, dragging) => setReveal((r) => (r.px === px && r.dragging === dragging ? r : { px, dragging }))} />
     </div>
   );
 }
