@@ -1,5 +1,5 @@
 // NAS 后端鉴权：设了 HGHUBX_TOKEN 后，没令牌一律 401，登录要对密码，媒体地址带 /k/<会话> 前缀
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,8 +8,9 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-auth-"));
 fs.mkdirSync(path.join(dir, "media", "分类"), { recursive: true });
 fs.writeFileSync(path.join(dir, "media", "分类", "a.mp4"), Buffer.alloc(4096, 1));
+const CODES = path.join(dir, "codes.json");
 const PORT = 18000 + Math.floor(Math.random() * 1000), SECRET = "s3cret-" + Math.random().toString(36).slice(2);
-const srv = spawn("node", ["nas-backend/server.mjs", path.join(dir, "media"), "--port", String(PORT), "--cache", path.join(dir, "cache")], { env: { ...process.env, HGHUBX_TOKEN: SECRET }, stdio: ["ignore", "pipe", "pipe"] });
+const srv = spawn("node", ["nas-backend/server.mjs", path.join(dir, "media"), "--port", String(PORT), "--cache", path.join(dir, "cache")], { env: { ...process.env, HGHUBX_TOKEN: SECRET, HGHUBX_CODES: CODES }, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
 const done = (code) => { srv.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); process.exit(code); };
 process.on("uncaughtException", (e) => { console.error(e, "\n--- server log\n" + log); done(1); });
@@ -34,6 +35,25 @@ assert.ok((await fetch(r.data.items[0].cover.replace("https:", "http:"))).status
 assert.equal((await fetch(B + "/k/" + "0".repeat(40) + "/library/status")).status, 401, "错的前缀 → 401");
 assert.equal((await fetch(B + `/k/${tok}/library/status`)).status, 200, "对的前缀访问 /library");
 assert.equal((await fetch(B + "/library/status", { headers: { Authorization: `Bearer ${tok}` } })).status, 200, "Bearer 也行");
+// 设备连接码：12 位，每台设备一个，能单独吊销
+const cli = (...a) => execFileSync("node", ["nas-backend/codes.mjs", ...a], { env: { ...process.env, HGHUBX_CODES: CODES }, encoding: "utf8" });
+const out1 = cli("add", "手机"), out2 = cli("add", "平板");
+const code1 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out1)[1], code2 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out2)[1];
+assert.ok(code1.length <= 15 && code1 !== code2, "连接码不超过 15 位且互不相同");
+await new Promise((r) => setTimeout(r, 2200)); // 服务 2 秒内重读清单
+const login = async (pw) => (await (await env("/api/account/loginByPassword", { username: "x", password: pw }, {}, "POST")).json());
+const l1 = await login(code1), l2 = await login(code2);
+assert.equal(l1.status, 1); assert.equal(l2.status, 1);
+assert.notEqual(l1.data.token, l2.data.token, "不同设备的会话令牌不同");
+assert.equal(l1.data.user.nickname, "手机", "昵称取设备名");
+const variants = [code1.toLowerCase(), code1.replace(/-/g, " "), code1.replace(/-/g, "").replace(/0/g, "o").replace(/1/g, "l")];
+for (const v of variants) assert.equal((await login(v)).status, 1, `宽松输入也能登录：${v}`);
+assert.equal((await fetch(B + `/k/${l1.data.token}/library/status`)).status, 200, "设备会话可访问");
+cli("revoke", "手机");
+await new Promise((r) => setTimeout(r, 2200));
+assert.equal((await fetch(B + `/k/${l1.data.token}/library/status`)).status, 401, "吊销后该设备的会话立即失效");
+assert.equal((await login(code1)).status, 0, "吊销后该码不能再登录");
+assert.equal((await fetch(B + `/k/${l2.data.token}/library/status`)).status, 200, "其它设备不受影响");
 // 暴力尝试被限流
 let last = 0; for (let i = 0; i < 12; i++) last = (await fetch(B + "/library/ids")).status;
 assert.equal(last, 429, "连续失败后限流");

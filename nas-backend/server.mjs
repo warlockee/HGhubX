@@ -37,9 +37,46 @@ const OTHER = "其他";
  * 路径前缀是给 <img>/<video>/HLS 用的：m3u8 里的相对分片地址会自动继承这个前缀。
  * 会话令牌 = HMAC(HGHUBX_TOKEN)；登录接口校验密码（= HGHUBX_TOKEN）后发放，原始密钥也直接可用。 */
 const AUTH_SECRET = process.env.HGHUBX_TOKEN || "";
-const SESSION = AUTH_SECRET ? crypto.createHmac("sha256", AUTH_SECRET).update("hghubx-session-v1").digest("hex").slice(0, 40) : "";
+const CODES_FILE = process.env.HGHUBX_CODES || "";   // 设备连接码清单（codes.mjs 维护）；可随时吊销单个设备
+const AUTH_ON = !!(AUTH_SECRET || CODES_FILE);
+const HMAC_KEY = AUTH_SECRET || "hghubx-codes-only";
+const sessionOf = (seed) => crypto.createHmac("sha256", HMAC_KEY).update(seed).digest("hex").slice(0, 40);
+const SESSION = AUTH_SECRET ? sessionOf("hghubx-session-v1") : "";
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-const validToken = (t) => !!t && (safeEq(t, SESSION) || safeEq(t, AUTH_SECRET));
+/** 连接码规范化：忽略大小写、横线空格，容易混的字符按 Crockford 规则归一（O→0，I/L→1） */
+const normCode = (c) => String(c || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+// 连接码清单：文件变了 2 秒内生效（新增 / 吊销都不用重启）
+let CODES = { at: 0, mtime: -1, byCode: new Map(), bySession: new Map() };
+function codes() {
+  if (!CODES_FILE || Date.now() - CODES.at < 2000) return CODES;
+  CODES.at = Date.now();
+  try {
+    const st = fs.statSync(CODES_FILE);
+    if (st.mtimeMs === CODES.mtime) return CODES;
+    const doc = JSON.parse(fs.readFileSync(CODES_FILE, "utf8"));
+    const byCode = new Map(), bySession = new Map();
+    for (const e of doc.codes || []) {
+      if (e.revoked) continue;
+      const c = normCode(e.code); if (c.length < 8) continue;
+      const entry = { name: e.name || "", session: sessionOf("code:" + c) };
+      byCode.set(c, entry); bySession.set(entry.session, entry);
+    }
+    CODES = { at: Date.now(), mtime: st.mtimeMs, byCode, bySession };
+  } catch { CODES = { ...CODES, at: Date.now() }; }
+  return CODES;
+}
+/** 令牌 → 会话令牌（无效返回 ""）。接受：会话令牌、原始密钥、某个有效连接码的会话 */
+function sessionFor(t) {
+  if (!t) return "";
+  if (AUTH_SECRET && (safeEq(t, SESSION) || safeEq(t, AUTH_SECRET))) return SESSION;
+  return codes().bySession.has(t) ? t : "";
+}
+/** 登录口令（连接码或原始密钥）→ 会话令牌 */
+function sessionForPassword(pw) {
+  if (AUTH_SECRET && safeEq(pw ?? "", AUTH_SECRET)) return SESSION;
+  const e = codes().byCode.get(normCode(pw));
+  return e ? e.session : "";
+}
 const bearer = (req) => (/^Bearer\s+(.+)$/i.exec(req.headers.authorization || "") || [])[1] || "";
 // 失败次数限制：同一来源 10 分钟内最多 10 次，防暴力猜密码
 const FAILS = new Map();
@@ -449,17 +486,18 @@ const server = http.createServer(async (req, res) => {
   let base = origin;
   const url = new URL(req.url, origin);
   try {
-    if (AUTH_SECRET && url.pathname !== "/health") {
+    if (AUTH_ON && url.pathname !== "/health") {
       const ip = clientIp(req);
       const deny = (code, msg) => void res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify({ status: 0, msg }));
       if (blocked(ip)) return deny(429, "尝试次数过多，请稍后再试");
-      const pre = /^\/k\/([0-9a-fA-F]{40}|[^/]+)(\/.*)?$/.exec(url.pathname);
-      let tok = bearer(req);
-      if (pre && validToken(decodeURIComponent(pre[1]))) { tok = decodeURIComponent(pre[1]); url.pathname = pre[2] || "/"; }
+      const pre = /^\/k\/([^/]+)(\/.*)?$/.exec(url.pathname);
+      let sess = sessionFor(bearer(req));
+      if (!sess && pre) { sess = sessionFor(decodeURIComponent(pre[1])); if (sess) url.pathname = pre[2] || "/"; }
       const isLogin = req.method === "POST" && url.pathname === "/api/edge/request";
-      if (!validToken(tok) && !isLogin) { noteFail(ip); return deny(401, "未授权"); }
-      if (validToken(tok)) base = `${origin}/k/${SESSION}`;
-      req.authed = validToken(tok);
+      if (!sess && !isLogin) { noteFail(ip); return deny(401, "未授权"); }
+      if (sess) base = `${origin}/k/${sess}`;
+      req.session = sess;
+      req.authed = !!sess;
       req.clientIp = ip;
     }
     if (req.method === "POST" && url.pathname === "/api/edge/request") {
@@ -468,16 +506,19 @@ const server = http.createServer(async (req, res) => {
       const env = JSON.parse(Buffer.concat(chunks).toString() || "{}");
       let body = null;
       if (env.body) try { body = JSON.parse(Buffer.from(env.body, "base64").toString()); } catch {}
-      if (AUTH_SECRET && !req.authed) {
-        // 未带令牌的信封只允许登录；密码 = HGHUBX_TOKEN
+      if (AUTH_ON && !req.authed) {
+        // 未带令牌的信封只允许登录；口令 = 设备连接码（或管理员密钥）
         const lp = String(env.path || "").split("?")[0];
-        if (lp === "/api/account/loginByPassword" && safeEq(body?.password ?? "", AUTH_SECRET)) {
-          base = `${origin}/k/${SESSION}`;
+        const sess = lp === "/api/account/loginByPassword" ? sessionForPassword(body?.password) : "";
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        if (sess) {
+          const name = codes().bySession.get(sess)?.name || body?.username || "NAS";
+          res.end(JSON.stringify(ok({ token: sess, user: { ...USER, username: name, nickname: name } })));
         } else {
           noteFail(req.clientIp);
-          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(fail(lp === "/api/account/loginByPassword" ? "密码不正确" : "未授权")));
-          return;
+          res.end(JSON.stringify(fail(lp === "/api/account/loginByPassword" ? "连接码不正确" : "未授权")));
         }
+        return;
       }
       const t0 = Date.now();
       const out = await route((env.method || "GET").toUpperCase(), env.path || "/", body, base).catch((e) => { console.error(e); return fail(String(e.message || e)); });
@@ -529,7 +570,7 @@ const server = http.createServer(async (req, res) => {
         default: { const doc = subs.cues(id, ep); return doc ? sendJson(res, doc) : sendJson(res, { state: "idle" }, 404); }
       }
     }
-    if (url.pathname === "/" || url.pathname === "/health") return void res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end((AUTH_SECRET ? "ok\n" : `HGhubX NAS backend: ${LIBRARY.list.length} videos, ${LIBRARY.categories.length} categories\n`));
+    if (url.pathname === "/" || url.pathname === "/health") return void res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end((AUTH_ON ? "ok\n" : `HGhubX NAS backend: ${LIBRARY.list.length} videos, ${LIBRARY.categories.length} categories\n`));
     res.writeHead(404).end("not found");
   } catch (e) {
     console.error(e);

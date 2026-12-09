@@ -14,6 +14,8 @@ services:
       HGHUBX_TOKEN: ${HGHUBX_TOKEN:?请在 .env 里设置 HGHUBX_TOKEN}
       MEDIA_DIR: /nas/misc
       CACHE_DIR: /cache
+      HGHUBX_CODES: /codes/codes.json   # 设备连接码清单：docker exec hghubx-nas node codes.mjs add "设备名"
+      HGHUBX_PUBLIC_URL: https://media.infer.ing
       CACHE_MAX_GB: "40"
     volumes:
       # 影片所在的 SMB 共享（宿主机已挂载）；只读，rslave 让宿主机重新挂载后容器能跟上
@@ -23,6 +25,7 @@ services:
         read_only: true
         bind: { propagation: rslave }
       - ./cache:/cache
+      - ./codes:/codes
     ports:
       # 先只开给局域网测试；外网入口走 Cloudflare Tunnel，不开路由器端口
       - "192.168.68.112:17680:8080"
