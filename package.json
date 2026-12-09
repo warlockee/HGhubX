@@ -27,6 +27,7 @@
     "test:library": "node scripts/test-library.mjs",
     "test:shell": "node scripts/test-shell.mjs",
     "test:queue": "node scripts/test-queue.mjs",
+    "test:play-session": "node scripts/test-play-session.mjs",
     "test:connect-code": "node scripts/test-connect-code.mjs",
     "test:gate-code": "node scripts/test-gate-code.mjs",
     "test:nas-auth": "node scripts/test-nas-auth.mjs",

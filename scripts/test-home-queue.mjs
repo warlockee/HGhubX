@@ -95,6 +95,14 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("aside div.clamp-2").length === 1, null, { timeout: 6000 })
     .catch(async (e) => { throw new Error(`搜索结果没出现：${(await drawer.innerText()).replace(/\n/g, " | ")}\n${e.message}`); });
   assert.deepEqual(await titles(), ["Film 204"]);
+  // 总时长以服务器给的为准：边转边播的 HLS 元素自己报不出全长。这部服务器说 90 秒，视频文件其实只有 60 秒
+  await drawer.locator("div.group", { hasText: "Film 204" }).locator("button[title='立即播放']").click();
+  await page.waitForFunction(() => /\d\d:\d\d\s*\/\s*01:30/.test(document.body.innerText), null, { timeout: 10000 })
+    .catch(() => { throw new Error("总时长应显示服务器给的 01:30，而不是元素的 01:00"); });
+  await drawer.getByPlaceholder("搜索片名").fill(""); await settle(300);
+  await drawer.getByRole("tab", { name: "全部" }).click(); await settle();
+  await drawer.getByPlaceholder("搜索片名").fill("204");
+  await page.waitForFunction(() => document.querySelectorAll("aside div.clamp-2").length === 1, null, { timeout: 6000 });
   await drawer.getByPlaceholder("搜索片名").fill(""); await settle();
 
   // 首页第一页是随机顺序，当前在播哪部不固定：挑四部“不是当前这部”的来测（当前这部本来就不会进队列）

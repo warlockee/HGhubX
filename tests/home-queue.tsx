@@ -34,7 +34,7 @@ Object.assign(window, {
           case "category": return Promise.resolve(c.cate === "cat-a" ? page([201, 202]) : page([205, 206]));
           case "search": return Promise.resolve(String(c.q).includes("204") ? page([204]) : { ...empty });
           case "video": return Promise.resolve(detail(Number(c.id)));
-          case "play": w.__plays.push(Number(c.id)); return Promise.resolve({ id: c.id, ep_num: 1, duration: 60, title: "t", video_url: "http://fixture.invalid/clip.mp4", streams: { main: "http://fixture.invalid/clip.mp4" } });
+          case "play": w.__plays.push(Number(c.id)); return Promise.resolve({ id: c.id, ep_num: 1, duration: Number(c.id) === 204 ? 90 : 60, title: "t", video_url: "http://fixture.invalid/clip.mp4", streams: { main: "http://fixture.invalid/clip.mp4" } });
           case "related": return Promise.resolve({ items: [] });
           case "comments": return Promise.resolve({ ep: 1, ...empty });
           default: return Promise.resolve(empty);

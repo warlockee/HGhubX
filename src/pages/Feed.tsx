@@ -18,7 +18,7 @@ import { setBackHandler } from "../back";
 import { copyText } from "../clipboard";
 import { tracePlayback } from "../player/diagnostics";
 import {
-  episodeKey, nextEpisodeNumber, previousEpisodeNumber, resumePosition, selectPlaybackUrl, toPlaybackSource, type PlaybackSource,
+  effectiveDuration, episodeKey, nextEpisodeNumber, previousEpisodeNumber, resumePosition, selectPlaybackUrl, toPlaybackSource, type PlaybackSource,
 } from "../player/session";
 import {
   IBack, IBoltF, IChevR, IChevronDown, IChevronUp, IClose, ICommentF, ICompress, IExpand, IFileText, IHeart, IHeartF,
@@ -66,7 +66,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   const [related, setRelated] = useState<VideoCard[]>([]);
 
   const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [mediaDuration, setDuration] = useState(0); // <video> 自己报的时长；显示用的总时长见下面的 duration
   const [vsize, setVsize] = useState({ w: 0, h: 0 });
   const [buffered, setBuffered] = useState(0);
   const [paused, setPaused] = useState(!!startPaused);
@@ -181,6 +181,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   const curEp = epMap[curId] || 1;
   const playKey = episodeKey(curId, curEp);
   const source = sources[playKey];
+  const duration = effectiveDuration(mediaDuration, source?.duration ?? 0);
   const hevcUrl = source?.hevcUrl || "";
   const playUrl = selectPlaybackUrl(source, preferHevc);
   useEffect(() => { setZoom({ s: 1, x: 0, y: 0, g: false }); pinchRef.current = null; pointersRef.current.clear(); }, [playUrl]);
@@ -200,11 +201,13 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   };
 
   /* 拿到时长后再续播：只对进入时那一条生效，且不跳到片尾 */
-  const onDurationTick = (d: number) => {
+  const onDurationTick = (raw: number) => {
+    const d = Number.isFinite(raw) ? raw : 0; // 直播式的 HLS 会报 Infinity
     setDuration(d);
-    liveRef.current = { ...liveRef.current, dur: d };
+    const total = effectiveDuration(d, source?.duration ?? 0);
+    liveRef.current = { ...liveRef.current, dur: total };
     const r = resumeRef.current;
-    const target = resumePosition(r?.t, d);
+    const target = resumePosition(r?.t, total);
     if (r && r.key === playKey && target != null) {
       resumeRef.current = null;
       videoRef.current?.seek(target, "history_resume");
