@@ -19,6 +19,19 @@ export function parseConnectCode(input: string): string | null {
   return /^[0-9A-HJKMNP-TV-Z]{12}$/.test(c) && /^[0-9A-Za-z\-\s]+$/.test(s) ? c : null;
 }
 
+const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/** 是不是该当「地址」处理的粘贴内容（带点、斜杠、冒号，且不是 hghubx:// 连接链接） */
+export const looksLikeAddress = (input: string) => !/^hghubx:\/\/connect/i.test(input.trim()) && /[./:@]/.test(input);
+/** 输入框边输边整理：转大写、去横线空格、O→0 I/L→1、丢掉不属于连接码的字符，最多 12 位。dropped = 丢掉的字母数字个数（给用户一个提示）。 */
+export function sanitizeCode(input: string): { code: string; dropped: number } {
+  let s = input.trim();
+  const m = /^hghubx:\/\/connect\?(?:.*&)?c=([^&\s]+)/i.exec(s);
+  if (m) s = decodeURIComponent(m[1]);
+  const n = norm(s);
+  const kept = [...n].filter((ch) => ALPHABET.includes(ch)).join("");
+  return { code: kept.slice(0, 12), dropped: n.length - kept.length };
+}
+
 /** 显示用：XXXX-XXXX-XXXX */
 export const formatCode = (c: string) => c.replace(/(.{4})(?=.)/g, "$1-");
 

@@ -41,6 +41,6 @@ Object.assign(window, {
 
 createRoot(document.querySelector("#root")!).render(
   <AppProvider>
-    <div style={{ position: "relative", width: 900, height: 700 }}><SourceGate /></div>
+    <div style={{ position: "relative", width: "100vw", height: "100vh" }}><SourceGate /></div>
   </AppProvider>,
 );

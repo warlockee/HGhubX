@@ -18,26 +18,35 @@ try {
   const page = await (await browser.newContext({ viewport: { width: 900, height: 700 } })).newPage();
   page.on("pageerror", (e) => pageErrors.push(e.message));
   const calls = () => page.evaluate(() => window.__calls.map((c) => c.cmd + ":" + JSON.stringify(c.args)));
-  const input = () => page.getByLabel("连接码或接入地址");
 
   await page.goto(origin + "tests/gate-code.html");
+  const input = () => page.getByLabel("连接码", { exact: true });
   await input().waitFor();
-  await page.getByText("连接码", { exact: true }).first().waitFor();
+  await page.getByRole("heading", { name: "输入连接码" }).waitFor();
 
-  // 1) 错误的连接码：提示错误，并复位门牌（不留下半接入状态）
+  // 边输边整理：大写、自动加横线、忽略空格和易混字符；还差几位有提示；没输满不会自动连接
+  await input().fill("9agz 469s");
+  assert.equal(await input().inputValue(), "9AGZ-469S", "自动大写并加横线");
+  await page.getByText("还差 4 位").waitFor();
+  assert.ok(!(await calls()).some((x) => x.startsWith("gate_open")), "没输满 12 位不连接");
+  await page.getByRole("button", { name: "连接", exact: true }).isDisabled().then((d) => assert.ok(d, "没输满时「连接」不可点"));
+
+  // 1) 错误的连接码：输满自动连接，失败后给出人话提示、保留输入便于改错，且不留下半接入状态
   await input().fill("ZZZZ-ZZZZ-ZZZZ");
-  await page.getByRole("button", { name: "进入" }).click();
   await page.getByText("连接码不正确，或已被停用").waitFor();
   let c = await calls();
   assert.ok(c.some((x) => x.startsWith("gate_open:") && x.includes("https://media.infer.ing")), "连接码走内置服务器地址：" + c.join(" | "));
   assert.ok(c.some((x) => x.startsWith("gate_reset")), "登录失败后复位门牌");
   assert.ok(await input().isVisible(), "仍停在输入页");
   assert.ok(!c.some((x) => x.startsWith("nas_configure")), "连接码错误：不动内置服务");
+  await page.getByRole("button", { name: "再试一次" }).waitFor();
+  // 改一位就清掉旧的错误提示
+  await input().press("Backspace");
+  await page.getByText("连接码不正确，或已被停用").waitFor({ state: "hidden" });
 
-  // 2) 正确的连接码（小写、带空格也行）
+  // 2) 正确的连接码：整串粘贴（小写、带空格），输满自动连接，不用点按钮
   await page.evaluate(() => { window.__calls.length = 0; });
   await input().fill(" 9agz 469s dh4d ");
-  await page.getByRole("button", { name: "进入" }).click();
   await page.waitForFunction(() => window.__calls.some((c) => c.cmd === "data:login"));
   c = await calls();
   assert.ok(c.some((x) => x.startsWith("gate_open:") && x.includes("https://media.infer.ing")), "接入内置服务器");
@@ -49,17 +58,25 @@ try {
   assert.ok(c[cfgIdx].includes('"enabled":false'), "连接成功后停用内置 NAS 服务：" + c.join(" | "));
   assert.ok(cfgIdx > loginIdx, "登录成功之后才停用");
 
-  // 3) 普通地址仍按地址处理，不触发登录
+  // 3) 粘贴的是网址：自动换到「接入地址」，不会被当成连接码；原样交给 gate_open，不触发登录
   await page.reload(); await input().waitFor();
   await page.evaluate(() => { window.__calls.length = 0; });
-  await input().fill("192.168.68.112:17680");
+  await input().fill("https://example.com:8080");
+  const addr = page.getByLabel("接入地址");
+  await addr.waitFor();
+  assert.equal(await addr.inputValue(), "https://example.com:8080", "网址被带到地址框");
   await page.getByRole("button", { name: "进入" }).click();
   await page.waitForFunction(() => window.__calls.some((c) => c.cmd === "gate_open"));
   c = await calls();
-  assert.ok(c.some((x) => x.includes("192.168.68.112:17680")), "地址原样交给 gate_open");
+  assert.ok(c.some((x) => x.includes("https://example.com:8080")), "地址原样交给 gate_open");
   assert.ok(!c.some((x) => x.startsWith("data:login")), "地址不触发连接码登录");
-  assert.ok(!c.some((x) => x.startsWith("nas_configure")), "普通地址不动内置服务的设置");
-  assert.ok(!c.some((x) => x.startsWith("nas_configure")), "普通地址不动内置服务的设置");
+
+  // 4) 高级入口：点「没有连接码？」也能手动输地址，并能返回
+  await page.reload(); await input().waitFor();
+  await page.getByRole("button", { name: /没有连接码/ }).click();
+  await page.getByLabel("接入地址").waitFor();
+  await page.getByRole("button", { name: "返回输入连接码" }).click();
+  await input().waitFor();
 
   assert.deepEqual(pageErrors, [], `页面不应抛错：${pageErrors.join(" | ")}`);
   console.log("gate-code: all checks passed");

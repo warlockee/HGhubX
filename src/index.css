@@ -145,6 +145,8 @@ html.theme-light .elev-3 { box-shadow: 0 10px 30px rgba(0,0,0,.1); }
 @keyframes kf-fade { from{opacity:0} to{opacity:1} }
 .a-fade { animation: kf-fade .2s ease both; }
 @keyframes kf-rise { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+@keyframes kf-shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-7px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(3px)} }
+.a-shake { animation: kf-shake .38s ease-in-out; }
 .a-rise { animation: kf-rise .38s cubic-bezier(.2,0,0,1) both; }
 @keyframes kf-sheet { from{transform:translateY(100%)} to{transform:translateY(0)} }
 .a-sheet { animation: kf-sheet .32s cubic-bezier(.2,0,0,1) both; }
