@@ -7,6 +7,8 @@ import "../src/index.css";
 const w = window as unknown as { __calls: { cmd: string; args: unknown }[] };
 w.__calls = [];
 let activated = false;
+let nasEnabled = true; // 模拟这台机器之前启用过内置 NAS 服务
+const nasStatus = () => ({ state: nasEnabled ? "ready" : "disabled", enabled: nasEnabled, message: "", port: 17680, media_dir: "/Volumes/share2/misc", base: "http://127.0.0.1:17680/", videos: 0, categories: 0, log: [] });
 Object.assign(window, {
   __TAURI_INTERNALS__: {
     metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
@@ -27,7 +29,8 @@ Object.assign(window, {
           return Promise.resolve({});
         }
         case "app_boot": return Promise.resolve({ user: null, logged_in: false, base: "" });
-        case "nas_status": return Promise.resolve({ state: "disabled", enabled: false, message: "", port: 17680, media_dir: "", base: "", videos: 0, categories: 0, log: [] });
+        case "nas_status": return Promise.resolve(nasStatus());
+        case "nas_configure": nasEnabled = Boolean(args.enabled); return Promise.resolve(nasStatus());
         case "debug_log": return Promise.resolve();
         case "plugin:event|listen": return Promise.resolve(1);
         default: return Promise.resolve({});

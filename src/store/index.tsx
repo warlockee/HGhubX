@@ -237,6 +237,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [gateBusy, setGateBusy] = useState(false);
   const [gateError, setGateError] = useState("");
   const [nas, setNas] = useState<NasStatus>(NAS_OFF);
+  const nasRef = useRef(nas);
+  nasRef.current = nas;
   const [nasLoaded, setNasLoaded] = useState(false);
   const toastSeq = useRef(0);
 
@@ -302,6 +304,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           const res = await api.login("设备", code);
           setUser(res.user as User);
+          // 连接成功才停用内置 NAS 服务：否则每次启动它都会把接入地址抢回本机（没挂载 NAS 时还会卡在启动失败页）
+          if (nasRef.current.enabled) setNas(await api.nasConfigure(false, nasRef.current.media_dir, nasRef.current.port).catch(() => nasRef.current));
         } catch (e) {
           // 连接码不对：回到输入页，不留下半接入的状态
           const empty = await api.gateReset().catch(() => null);

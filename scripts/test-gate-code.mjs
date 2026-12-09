@@ -32,6 +32,7 @@ try {
   assert.ok(c.some((x) => x.startsWith("gate_open:") && x.includes("https://media.infer.ing")), "连接码走内置服务器地址：" + c.join(" | "));
   assert.ok(c.some((x) => x.startsWith("gate_reset")), "登录失败后复位门牌");
   assert.ok(await input().isVisible(), "仍停在输入页");
+  assert.ok(!c.some((x) => x.startsWith("nas_configure")), "连接码错误：不动内置服务");
 
   // 2) 正确的连接码（小写、带空格也行）
   await page.evaluate(() => { window.__calls.length = 0; });
@@ -42,6 +43,11 @@ try {
   assert.ok(c.some((x) => x.startsWith("gate_open:") && x.includes("https://media.infer.ing")), "接入内置服务器");
   const login = c.find((x) => x.startsWith("data:login:"));
   assert.ok(login.includes("9AGZ469SDH4D"), "用归一后的 12 位码登录：" + login);
+  await page.waitForFunction(() => window.__calls.some((c) => c.cmd === "nas_configure"));
+  c = await calls();
+  const cfgIdx = c.findIndex((x) => x.startsWith("nas_configure:")), loginIdx = c.findIndex((x) => x.startsWith("data:login:"));
+  assert.ok(c[cfgIdx].includes('"enabled":false'), "连接成功后停用内置 NAS 服务：" + c.join(" | "));
+  assert.ok(cfgIdx > loginIdx, "登录成功之后才停用");
 
   // 3) 普通地址仍按地址处理，不触发登录
   await page.reload(); await input().waitFor();
@@ -52,6 +58,8 @@ try {
   c = await calls();
   assert.ok(c.some((x) => x.includes("192.168.68.112:17680")), "地址原样交给 gate_open");
   assert.ok(!c.some((x) => x.startsWith("data:login")), "地址不触发连接码登录");
+  assert.ok(!c.some((x) => x.startsWith("nas_configure")), "普通地址不动内置服务的设置");
+  assert.ok(!c.some((x) => x.startsWith("nas_configure")), "普通地址不动内置服务的设置");
 
   assert.deepEqual(pageErrors, [], `页面不应抛错：${pageErrors.join(" | ")}`);
   console.log("gate-code: all checks passed");
