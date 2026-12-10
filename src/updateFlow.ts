@@ -144,19 +144,28 @@ const probe = async () => {
     if (await invoke<boolean>("update_can_install")) { stopWatch(); await install(); }
   } catch { /* 下次再试 */ }
 };
-const onVisible = () => { if (document.visibilityState === "visible") void probe(); };
+/* 刚从系统设置回来时窗口还没真正拿到前台，这时调起安装器会被系统当作「后台启动」拦掉；
+   所以等页面可见且有焦点、再稍等一会儿才继续（定时探测同理）。 */
+const foreground = () => document.visibilityState === "visible" && (typeof document.hasFocus !== "function" || document.hasFocus());
+let settleTimer: number | undefined;
+const onVisible = () => {
+  if (document.visibilityState !== "visible") return;
+  window.clearTimeout(settleTimer);
+  settleTimer = window.setTimeout(() => { if (foreground()) void probe(); }, 800);
+};
 function startWatch() {
   if (watching) return;
   watching = true;
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onVisible);
-  watchTimer = window.setInterval(() => void probe(), 1500);
+  watchTimer = window.setInterval(() => { if (foreground()) void probe(); }, 1500);
 }
 function stopWatch() {
   if (!watching) return;
   watching = false;
   document.removeEventListener("visibilitychange", onVisible);
   window.removeEventListener("focus", onVisible);
+  window.clearTimeout(settleTimer);
   if (watchTimer) window.clearInterval(watchTimer);
   watchTimer = undefined;
 }

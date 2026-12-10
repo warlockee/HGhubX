@@ -13,6 +13,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import android.util.Log
 import java.io.File
 
 @InvokeArg
@@ -60,8 +61,10 @@ class UpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         val ret = JSObject()
         try {
             val file = File(args.path).canonicalFile
-            // 只装应用缓存目录里的 .apk，防止被指向别处
-            if (!file.path.startsWith(activity.cacheDir.canonicalPath + File.separator) || !file.name.endsWith(".apk") || !file.isFile) {
+            // 只装应用缓存目录（内部或外部缓存）里的 .apk，防止被指向别处
+            val roots = listOfNotNull(activity.cacheDir, activity.externalCacheDir).map { it.canonicalPath + File.separator }
+            if (roots.none { file.path.startsWith(it) } || !file.name.endsWith(".apk") || !file.isFile) {
+                Log.e("HGUpdater", "bad path: " + file.path + " roots=" + roots.joinToString())
                 invoke.reject("bad path")
                 return
             }
@@ -78,6 +81,7 @@ class UpdaterPlugin(private val activity: Activity) : Plugin(activity) {
             ret.put("status", "started")
             invoke.resolve(ret)
         } catch (e: Exception) {
+            Log.e("HGUpdater", "install failed", e)
             invoke.reject("install: " + (e.message ?: "unknown"))
         }
     }

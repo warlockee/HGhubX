@@ -36,7 +36,8 @@ test("latest.json：永不缓存、JSON、结构正确", async () => {
 
 test("APK：类型 / 附件文件名 / 长缓存 / Range / 哈希与清单一致", async () => {
   const a = (await (await get("/latest.json")).json()).android;
-  const apkUrl = new URL(a.url, base + "/latest.json").pathname;
+  const u = new URL(a.url, base + "/latest.json");
+  const apkUrl = u.pathname + u.search;
   const head = await get(apkUrl, {}, "HEAD");
   assert.equal(head.status, 200);
   assert.equal(head.headers.get("content-type"), "application/vnd.android.package-archive");

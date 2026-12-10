@@ -44,7 +44,8 @@ export function buildManifest({ version, sha256, size, notes, releasedAt, minVer
     android: {
       version,
       versionCode: versionCodeOf(version),
-      url: `releases/HGhubX-${version}.apk`,
+      // ?v=哈希前缀：Cloudflare 按完整 URL 缓存，同版本号重发（内容变了）时不会拿到边缘缓存里的旧包
+      url: `releases/HGhubX-${version}.apk?v=${sha256.slice(0, 12)}`,
       sha256,
       size,
       notes: notes || "",

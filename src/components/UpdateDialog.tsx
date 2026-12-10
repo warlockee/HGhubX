@@ -66,7 +66,7 @@ export default function UpdateDialog() {
           <>
             <div className="text-[15px] font-bold text-on">请在系统界面点「安装」</div>
             <p className="text-[12.5px] text-mut mt-2 leading-relaxed">
-              已经打开系统安装界面。装好后应用会自动重启，进入新版本。没看到安装界面的话，点「重新打开」。
+              已经打开系统安装界面。装好后点「打开」就进入新版本。没看到安装界面的话，点「重新打开」。
             </p>
             <div className="flex gap-2 mt-4">
               {!s.forced && <button onClick={closeInstalling} className={ghost}>关闭</button>}

@@ -19,7 +19,7 @@ test("bump", () => {
 test("latest.json 结构，保留 ios / macos 键", () => {
   const m = buildManifest({ version: "1.4.0", sha256: "a".repeat(64), size: 9, notes: "x", releasedAt: "2026-12-10T00:00:00Z" });
   assert.deepEqual(Object.keys(m), ["android", "ios", "macos"]);
-  assert.deepEqual(m.android, { version: "1.4.0", versionCode: 1004000, url: "releases/HGhubX-1.4.0.apk", sha256: "a".repeat(64), size: 9, notes: "x", releasedAt: "2026-12-10T00:00:00Z", minVersionCode: 0 });
+  assert.deepEqual(m.android, { version: "1.4.0", versionCode: 1004000, url: "releases/HGhubX-1.4.0.apk?v=aaaaaaaaaaaa", sha256: "a".repeat(64), size: 9, notes: "x", releasedAt: "2026-12-10T00:00:00Z", minVersionCode: 0 });
   assert.equal(m.ios, null);
   const m2 = buildManifest({ version: "1.4.1", sha256: "b".repeat(64), size: 9, notes: "", releasedAt: "t", existing: { android: { version: "1.4.0" }, macos: { version: "9" } } });
   assert.deepEqual(m2.macos, { version: "9" });
