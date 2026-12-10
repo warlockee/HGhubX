@@ -33,7 +33,7 @@ export default function BrowseDrawer({ wide, onReveal, currentId, bottomInset = 
   /* 手机上抽屉盖住了整个屏幕：点了「立即播放」就收起来，让人看到它开始播了 */
   const playNow = (item: QueueItem) => { storePlayNow(item); if (!wide) setBrowse({ open: false }); };
   const [confirmClear, setConfirmClear] = useState(false);
-  useEffect(() => { if (!confirmClear) return undefined; const t = window.setTimeout(() => setConfirmClear(false), 5000); return () => window.clearTimeout(t); }, [confirmClear]);
+  useEffect(() => { if (!confirmClear) return undefined; const t = window.setTimeout(() => setConfirmClear(false), 9000); return () => window.clearTimeout(t); }, [confirmClear]);
   const { open, tab } = browse;
 
   const [channels, setChannels] = useState<Channel[]>([]);

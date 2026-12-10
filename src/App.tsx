@@ -354,8 +354,8 @@ export default function App() {
     if (loginOpen) { setLoginOpen(false); return; }
     if (stack.length) { pop(); return; }
     if (tab !== "home") { setTab("home"); return; }
-    // 首页再按返回：第一次只提示，2 秒内第二次才退出（防止误触直接掉回桌面）
-    if (Date.now() - lastBackRef.current < 2000) { exitApp().catch(() => {}); return; }
+    // 首页再按返回：第一次只提示，几秒内第二次才退出（防止误触直接掉回桌面）
+    if (Date.now() - lastBackRef.current < 3500) { exitApp().catch(() => {}); return; }   // 和提示显示的时长差不多：提示还在就一定能退
     lastBackRef.current = Date.now();
     toast("再按一次返回键退出", "info");
   };
