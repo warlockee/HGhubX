@@ -84,6 +84,12 @@ const emptyName = await jget("/admin/devices/create?name=", lA.data.token);
 assert.equal(emptyName.code, 200); assert.equal(emptyName.body.status, 0, "设备名不能为空（业务错误回 200 + status 0，客户端才读得到提示）");
 const cr2 = await jget("/admin/devices/create?admin=1&name=" + encodeURIComponent("运维 2"), lA.data.token);
 assert.equal((await login(cr2.body.data.code)).data.user.is_admin, true, "可以创建管理员设备");
+// 新生成的码不含 0 / 1（和 O / I / L 肉眼难分）；管理员可以重新查看某台设备的完整连接码
+assert.ok(!/[01]/.test(cr.body.data.code.replace(/-/g, "")), "新码里没有 0 和 1：" + cr.body.data.code);
+const again = await jget("/admin/devices/code?id=" + cr.body.data.id, lA.data.token);
+assert.equal(again.body.data.code, cr.body.data.code, "「显示连接码」返回同一个码");
+assert.equal((await jget("/admin/devices/code?id=" + cr.body.data.id, l2.data.token)).code, 403, "普通设备看不了别人的码");
+assert.equal((await jget("/admin/devices/code?id=00000000", lA.data.token)).body.status, 0, "不存在的设备");
 // 撤销：立即失效；不能撤销自己；坏编号被拒
 assert.equal((await jget("/admin/devices/revoke?id=" + cr.body.data.id, lA.data.token)).code, 200);
 assert.equal((await jget("/library/status", lTv.data.token)).code, 401, "被撤销的设备会话立即失效");

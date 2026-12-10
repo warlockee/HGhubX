@@ -89,6 +89,18 @@ export default function Profile({ wide }: { wide: boolean }) {
           </button>
         )}
 
+        {/* 管理员：直达设备管理（给新设备发连接码 / 撤销） */}
+        {user?.is_admin && (
+          <button onClick={() => push({ kind: "devices" })} className="mt-4 w-full flex items-center gap-2.5 rounded-(--r-md) bg-s2 p-3 text-left pressable elev-1">
+            <span className="w-9 h-9 rounded-(--r-sm) bg-pc text-on-pc flex items-center justify-center shrink-0"><IUserF size={18} /></span>
+            <span className="flex-1">
+              <span className="block text-[13.5px] font-semibold text-on">设备管理</span>
+              <span className="block text-[10px] text-mut mt-0.5">给新设备发连接码，或撤销丢失的设备</span>
+            </span>
+            <IChevR size={14} className="text-mut" />
+          </button>
+        )}
+
         {/* 关注 / 我的主页 */}
         {user && !device && (
           <div className="grid grid-cols-2 gap-2.5 mt-4">
@@ -139,7 +151,7 @@ export default function Profile({ wide }: { wide: boolean }) {
                   <Img src={c.cover} />
                   {!!p && (
                     <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-[9.5px] text-white/90 leading-none">
-                      第 {p.ep} 集{p.t > 3 ? ` · ${fmtTime(p.t)}` : ""}
+                      {[p.ep > 1 ? `第 ${p.ep} 集` : "", p.t > 3 ? fmtTime(p.t) : ""].filter(Boolean).join(" · ")}
                     </div>
                   )}
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-1.5">
@@ -152,7 +164,7 @@ export default function Profile({ wide }: { wide: boolean }) {
           ) : (
             <Empty icon={tab === "fav" ? <IStar size={24} /> : <IClock size={24} />}
               title={tab === "fav" ? "还没有收藏" : "还没有观看记录"}
-              sub={tab === "fav" ? "在剧集页点收藏，之后就能在这里找到" : "看过的剧集会出现在这里"}
+              sub={tab === "fav" ? "在播放页点「收藏」，之后就能在这里找到" : "看过的影片会出现在这里"}
               action="去逛逛" onAction={() => push({ kind: "ranks" })} />
           )}
           {cards.length > 0 && tab === "history" && (

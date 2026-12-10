@@ -34,7 +34,8 @@
     "test:nas-bootstrap": "node scripts/test-nas-bootstrap.mjs",
     "test:device-admin": "node scripts/test-device-admin.mjs",
     "test:home-queue": "node scripts/test-home-queue.mjs",
-    "test:home-mobile": "node scripts/test-home-mobile.mjs"
+    "test:home-mobile": "node scripts/test-home-mobile.mjs",
+    "test:home-resume": "node scripts/test-home-resume.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

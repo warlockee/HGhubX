@@ -29,7 +29,10 @@ export default function SourceGate() {
 
   useEffect(() => { if (gateReady && !advanced) inputRef.current?.focus(); }, [gateReady, advanced]);
 
-  useEffect(() => { if (shake) inputRef.current?.focus(); }, [shake]); // 抖动会重建输入框：把焦点还回去
+  // 输入框的内容是程序加了横线整理过的：光标留在末尾，别跳到中间
+  useEffect(() => { const el = inputRef.current; if (el && document.activeElement === el) { const n = el.value.length; el.setSelectionRange(n, n); } }, [code]);
+  // 抖动会重建输入框：把焦点还回去，并把错的码全选——直接重输就覆盖，想改一位用方向键
+  useEffect(() => { if (shake) { inputRef.current?.focus(); inputRef.current?.select(); } }, [shake]);
 
   // 输满 12 位自动连接；同一串码只自动试一次（失败后改动或点「再试一次」才会重试）
   useEffect(() => {
@@ -100,7 +103,7 @@ export default function SourceGate() {
                 spellCheck={false}
                 inputMode="text"
                 maxLength={32}
-                className={`w-full h-16 rounded-(--r-md) bg-s2 border-2 text-center font-mono text-[26px] font-semibold tracking-[0.12em] outline-none transition-colors placeholder:text-dim/60 placeholder:font-normal disabled:opacity-70 ${
+                className={`w-full h-16 rounded-(--r-md) bg-s2 border-2 ${code ? "text-center" : "text-left px-5"} font-mono text-[26px] font-semibold tracking-[0.12em] outline-none transition-colors placeholder:text-dim/60 placeholder:font-normal disabled:opacity-70 ${
                   showError ? "border-danger/70" : "border-s4/60 focus:border-primary/80"}`}
               />
             </div>

@@ -7,7 +7,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build && node scripts/sync-android-icons.mjs",
+    "beforeBuildCommand": "pnpm build && node scripts/sync-android-icons.mjs && node scripts/patch-android-manifest.mjs",
     "frontendDist": "../dist"
   },
   "app": {

@@ -4,14 +4,16 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 
 // Crockford base32：去掉 I L O U，抄写 / 听写不易混
-export const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // 识别输入时按这个归一（O→0，I/L→1）
+// 新生成的码不再用 0 和 1：和 O、I、L 肉眼难分；旧码里有也照常有效
+const GEN_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const CODE_LEN = 12; // 60 位随机量；加横线显示 14 个字符，不超过 15
 export const MAX_DEVICES = 200;
 
 /** 规范化：忽略大小写、横线空格，O→0，I/L→1 */
 export const normCode = (c) => String(c || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
 export const formatCode = (c) => normCode(c).replace(/(.{4})(?=.)/g, "$1-");
-export const genCode = () => [...crypto.randomBytes(CODE_LEN)].map((x) => ALPHABET[x & 31]).join("");
+export const genCode = () => Array.from({ length: CODE_LEN }, () => GEN_ALPHABET[crypto.randomInt(GEN_ALPHABET.length)]).join("");   // 30^12 ≈ 59 位
 /** 设备的稳定编号（界面里用它指代设备，不暴露完整的码） */
 export const idOf = (code) => crypto.createHash("sha1").update(normCode(code)).digest("hex").slice(0, 8);
 
@@ -73,4 +75,11 @@ export function listDevices(file) {
     id: idOf(e.code), name: e.name || "", admin: !!e.admin, revoked: !!e.revoked,
     created: e.created || "", last4: normCode(e.code).slice(-4),
   }));
+}
+
+/** 取回某台设备的完整连接码（管理员「显示连接码」用） */
+export function getDeviceCode(file, id) {
+  const e = active(loadDoc(file)).find((x) => idOf(x.code) === id);
+  if (!e) throw new Error("没有这台设备");
+  return { name: e.name || "", code: formatCode(e.code), link: `hghubx://connect?c=${normCode(e.code)}` };
 }

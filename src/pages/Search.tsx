@@ -55,6 +55,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       setPage(p);
       setPages(res?.pagination?.pages || 1);
       setErr(null);
+      if (p === 1 && (res?.items || []).length) addSearch(keyword);   // 搜出东西才记进搜索历史
     } catch (e) {
       if (seq !== seqRef.current) return;
       setErr((e as Error).message || "搜索失败");
@@ -70,7 +71,6 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     const k = keyword.trim();
     if (!k) return;
     setSubmitted(k);
-    addSearch(k);
     setItems([]);
     setPages(1);
     run(k, 1);
@@ -127,7 +127,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
           </>
         ) : (
           <>
-            <div className="text-[11.5px] text-mut mt-1 mb-2.5">「{submitted}」共 <span className="text-primary font-bold">{items.length}</span> 条结果</div>
+            {!err && <div className="text-[11.5px] text-mut mt-1 mb-2.5">「{submitted}」共 <span className="text-primary font-bold">{items.length}</span> 条结果</div>}
             {items.length ? (
               <>
                 <Masonry videos={items} wide={wide} onOpen={(v) => push({ kind: "feed", videoIds: items.map((x) => x.id), index: items.findIndex((x) => x.id === v.id), title: `搜索 · ${submitted}` })} />
@@ -141,8 +141,9 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
             ) : loading ? (
               <div className="flex justify-center py-12"><div className="w-8 h-8 spinner" /></div>
             ) : (
-              <Empty icon={<ISearch size={26} />} title={err || "没有找到相关内容"} sub={cats.length ? `换个关键词试试，比如「${cats[0]}」` : "换个关键词试试"}
-                />
+              <Empty icon={<ISearch size={26} />} title={err || "没有找到相关内容"}
+                sub={err ? undefined : cats.length ? `换个关键词试试，比如「${cats[0]}」` : "换个关键词试试"}
+                action={err ? "重试" : undefined} onAction={err ? () => run(submitted, 1) : undefined} />
             )}
           </>
         )}

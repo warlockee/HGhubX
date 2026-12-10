@@ -465,6 +465,14 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     setPortraitFit("contain");
   }, [playKey]);
 
+  /* 断网后视频加载失败：联网了就自动重试，不用用户去点「重试」 */
+  useEffect(() => {
+    if (!err) return undefined;
+    const retry = () => { setErr(""); setWaiting(true); videoRef.current?.play(); };
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [err]);
+
   /* 音量/静音同步 */
   useEffect(() => { videoRef.current?.mute(muted); }, [muted]);
   useEffect(() => { videoRef.current?.volume(volume); }, [volume]);
@@ -1300,7 +1308,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                     <div className="px-4 flex items-center justify-between">
                       <button onClick={() => setPanel("detail")}
                         className="flex items-center gap-0.5 text-[10.5px] font-medium hg-ink-3 hg-ov-shadow-strong pressable">
-                        详情 · 第 {curEp} 集<IChevR size={11} />
+                        {episodes.length > 1 ? `详情 · 第 ${curEp} 集` : "详情"}<IChevR size={11} />
                       </button>
                       <span className="text-[11px] font-medium tabular-nums hg-ink-3 hg-ov-shadow-strong" aria-label="播放时间">{fmtTime(barPct != null ? barPct * (duration || 0) : time)} / {fmtTime(duration)}</span>
                     </div>

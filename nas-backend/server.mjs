@@ -16,7 +16,7 @@ import crypto from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createSubtitles } from "./subtitles.mjs";
-import { normCode, idOf, formatCode, addDevice, revokeDevice, listDevices } from "./codes-lib.mjs";
+import { normCode, idOf, formatCode, addDevice, revokeDevice, listDevices, getDeviceCode } from "./codes-lib.mjs";
 
 const execFileP = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -503,6 +503,11 @@ function adminRoute(req, res, url) {
       const { code, entry } = addDevice(CODES_FILE, q.get("name"), { admin: q.get("admin") === "1" });
       invalidateCodes();
       return reply({ id: idOf(code), name: entry.name, admin: !!entry.admin, code: formatCode(code), link: `hghubx://connect?c=${code}` });
+    }
+    if (p === "/admin/devices/code") {   // 重新查看某台设备的连接码（忘了复制的时候用，不必撤销重建）
+      const id = q.get("id") || "";
+      if (!/^[0-9a-f]{8}$/.test(id)) throw new Error("设备编号不正确");
+      return reply({ id, ...getDeviceCode(CODES_FILE, id) });
     }
     if (p === "/admin/devices/revoke") {
       const id = q.get("id") || "";

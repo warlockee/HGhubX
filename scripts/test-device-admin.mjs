@@ -43,6 +43,10 @@ try {
         devices.push(d);
         return json({ status: 1, data: { ...d, code: "ABCD-EFGH-JKMN", link: "hghubx://connect?c=ABCDEFGHJKMN" } });
       }
+      if (p === "/admin/devices/code") {
+        const d = devices.find((x) => x.id === target.searchParams.get("id"));
+        return json(d ? { status: 1, data: { id: d.id, name: d.name, code: "WXYZ-2345-ABCD", link: "hghubx://connect?c=WXYZ2345ABCD" } } : { status: 0, msg: "没有这台设备" });
+      }
       if (p === "/admin/devices/revoke") {
         const id = target.searchParams.get("id");
         if (id === "ccccccc3") return json({ status: 0, msg: "不能撤销最后一个管理员" });
@@ -63,6 +67,14 @@ try {
   const rowOf = (name) => list.locator("div.flex.items-center.gap-3", { hasText: name }).last();
   assert.ok(await rowOf("Erik Mac").getByText("这台设备").isVisible(), "当前设备有标记");
   assert.equal(await rowOf("Erik Mac").getByRole("button", { name: /撤销/ }).count(), 0, "自己这台不能撤销");
+  assert.ok(await rowOf("Erik Mac").getByText("不能撤销").isVisible(), "自己这一行写明「当前设备不能撤销」，不是莫名其妙没按钮");
+  assert.ok(await rowOf("平板").getByText("普通设备").isVisible(), "普通设备也有标签");
+  // 忘了复制也不用撤销重建：「查看码」能再看到完整的码
+  await rowOf("平板").getByRole("button", { name: "查看码" }).click();
+  await page.getByTestId("shown-code").waitFor();
+  assert.equal((await page.getByTestId("shown-code").innerText()).trim(), "WXYZ-2345-ABCD", "查看码显示完整的码");
+  await page.getByRole("button", { name: "关闭" }).click();
+  await page.getByTestId("shown-code").waitFor({ state: "detached" });
   assert.ok(await rowOf("平板").getByText("····-····-ZZ12").isVisible(), "只显示后 4 位");
   assert.equal(await page.getByText(/ABCD/).count(), 0, "列表里没有完整的码");
 

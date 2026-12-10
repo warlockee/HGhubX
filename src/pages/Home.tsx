@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Feed from "./Feed";
-import { api } from "../api";
+import { api, isMobile } from "../api";
 import { libraryApi } from "../library";
 import type { VideoCard } from "../types";
 import { useStore } from "../store";
@@ -20,7 +20,7 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export default function Home({ active, bottomInset, wide = true }: { active: boolean; bottomInset: number; wide?: boolean }) {
-  const { toast, lineEpoch, libraryEpoch, gate, queue, dequeue, jump, browse, setBrowse, clean, fs } = useStore();
+  const { toast, lineEpoch, libraryEpoch, gate, queue, dequeue, jump, browse, setBrowse, clean, fs, history } = useStore();
   const [items, setItems] = useState<VideoCard[]>([]);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -34,6 +34,10 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
   lineEpochRef.current = lineEpoch;
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  /* 重新打开应用：回到上次看的那一部、停在上次的位置（只在第一次加载时用一次） */
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const resumeRef = useRef<{ id: number; ep: number; t: number } | null>(null);
 
   const load = useCallback(async (p: number): Promise<void> => {
     if (loadingRef.current || (done && p > 1)) return;
@@ -45,7 +49,13 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
     try {
       const res = await api.feed(p, 30);
       const list = res?.items || [];
-      const ordered = p === 1 ? shuffle(list) : list;
+      let ordered = p === 1 ? shuffle(list) : list;
+      const last = historyRef.current[0];
+      if (p === 1 && last && last.t > 3 && !itemsRef.current.length) {
+        let card: VideoCard | undefined = ordered.find((x) => x.id === last.id);
+        if (!card) { try { card = (await api.video(last.id)) as unknown as VideoCard; } catch { /* 上次看的那部已经不在片库了：当作没有 */ } }
+        if (card?.id) { ordered = [card, ...ordered.filter((x) => x.id !== card!.id)]; resumeRef.current = { id: last.id, ep: last.ep, t: last.t }; }
+      }
       setItems((prev) => {
         const seen = new Set(prev.map((x) => x.id));
         return [...prev, ...ordered.filter((x) => !seen.has(x.id))];
@@ -141,7 +151,7 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
       {items.length ? (
         /* 桌面宽屏：抽屉展开时把播放区让出来（不盖住画面）；窄屏抽屉是盖在上面的 */
         <div className="absolute top-0 bottom-0 left-0" style={{ zIndex: 0, right: wide ? reveal.px : 0, transition: reveal.dragging ? "none" : "right 300ms cubic-bezier(.32,.72,0,1)" }}>
-          <Feed videoIds={ids} mode="home" startPaused active={active} bottomInset={bottomInset} onCurrent={onCurrent} jumpTo={jump}
+          <Feed videoIds={ids} mode="home" startPaused startTime={resumeRef.current?.id === ids[0] ? resumeRef.current.t : undefined} startEp={resumeRef.current?.id === ids[0] ? resumeRef.current.ep : undefined} active={active} bottomInset={bottomInset} onCurrent={onCurrent} jumpTo={jump}
             onNearEnd={() => { if (!loading && !done && Date.now() >= retryAt.current) load(page + 1); }} />
         </div>
       ) : !loading && error ? (
@@ -153,7 +163,7 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
       ) : (
         <div className="absolute inset-0 flex items-center justify-center"><div className="w-9 h-9 spinner" /></div>
       )}
-      {!browse.open && !(!wide && (clean || fs)) && (
+      {!browse.open && !(isMobile && (clean || fs)) && (
         <button onClick={() => setBrowse({ open: true })} title="片库与队列 (Q)" aria-label="片库与队列"
           className={`absolute z-20 ${wide ? "right-3" : "left-3"} flex items-center gap-1.5 px-3 h-9 rounded-full bg-black/55 backdrop-blur text-white text-[12.5px] font-semibold pressable hover:bg-black/70`}
           style={{ top: "calc(var(--sat, 0px) + 12px)" }}>

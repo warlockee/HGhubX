@@ -74,9 +74,12 @@ export const setNetObserver = (fn: NetObserver | null) => { netObserver = fn; };
 const notifyNet = (r: Parameters<NetObserver>[0]) => {
   try { netObserver?.(r); } catch { /* 观察者不能影响请求本身 */ }
 };
+/** 原始的、给程序员看的网络错误（英文 / 内部地址）：界面上不直接给用户看，完整内容仍写进 debug.log */
+const RAW_NET = /error sending request|dns error|tcp connect|network is unreachable|timed out|connection (refused|reset|closed)|econn|tls|ssl|handshake|DNS 解析失败|failed to lookup/i;
 const failMessage = (msg: string, status?: string) =>
   status
     ? `服务器请求失败（HTTP ${status}），请稍后重试或在设置中切换线路`
+    : RAW_NET.test(msg) ? "网络连不上，请检查网络后再试"
     : msg.length > 140 ? `${msg.slice(0, 140)}…` : msg;
 
 /** 统一业务调用：只走 DomainCommand → data_call；`label` 仅用于日志与重试白名单。 */

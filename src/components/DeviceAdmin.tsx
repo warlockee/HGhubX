@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
-import { adminApi, type Device, type NewDevice } from "../admin";
+import { adminApi, type Device, type DeviceCode, type NewDevice } from "../admin";
 import { copyText } from "../clipboard";
 import { Modal, Toggle } from "./ui";
+
+/** 服务器给的是 UTC 时间：按本机时区显示日期，免得「今天建的」显示成昨天或明天 */
+const localDate = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 /** 设置里的「设备管理」：只有管理员设备才会渲染。列出设备、创建设备号、撤销设备。 */
 export default function DeviceAdmin() {
@@ -14,6 +17,7 @@ export default function DeviceAdmin() {
   const [confirmId, setConfirmId] = useState("");   // 撤销要点两次：第一次变成「确认撤销」
   const [busyId, setBusyId] = useState("");
   const [actionErr, setActionErr] = useState("");
+  const [shown, setShown] = useState<DeviceCode | null>(null);   // 「显示连接码」弹窗
   const confirmTimer = useRef<number | undefined>(undefined);
 
   const load = useCallback(() => {
@@ -28,7 +32,7 @@ export default function DeviceAdmin() {
     if (confirmId !== d.id) {
       setConfirmId(d.id);
       window.clearTimeout(confirmTimer.current);
-      confirmTimer.current = window.setTimeout(() => setConfirmId(""), 3500);
+      confirmTimer.current = window.setTimeout(() => setConfirmId(""), 6000);
       return;
     }
     setBusyId(d.id); setConfirmId(""); setActionErr("");
@@ -56,14 +60,18 @@ export default function DeviceAdmin() {
             <div className="flex-1 min-w-0">
               <div className="text-[12.5px] text-on truncate">
                 {d.name}
-                {d.admin && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-s4 text-[10px] text-mut align-middle">管理员</span>}
+                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-s4 text-[10px] text-mut align-middle">{d.admin ? "管理员" : "普通设备"}</span>
                 {d.id === self && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-s4 text-[10px] text-primary align-middle">这台设备</span>}
               </div>
-              <div className="text-[10.5px] text-mut font-mono">····-····-{d.last4.toUpperCase()}　{d.created.slice(0, 10)}</div>
+              <div className="text-[10.5px] text-mut font-mono">····-····-{d.last4.toUpperCase()}　{localDate(d.created)}</div>
             </div>
-            {d.id !== self && (
+            <button onClick={() => adminApi.code(gate.base, d.id).then(setShown).catch((e) => toast((e as Error).message || "读取失败", "info"))}
+              className="px-3 h-8 rounded-(--r-ctl) bg-s3 text-[12px] text-on pressable">查看码</button>
+            {d.id === self ? (
+              <span className="w-[68px] text-center text-[10.5px] leading-tight text-dim">当前设备<br />不能撤销</span>
+            ) : (
               <button disabled={busyId === d.id} onClick={() => void revoke(d)}
-                className={`px-3 h-8 rounded-(--r-ctl) text-[12px] pressable disabled:opacity-50 ${confirmId === d.id ? "bg-danger text-white font-semibold" : "bg-s3 text-on"}`}>
+                className={`w-[68px] h-8 rounded-(--r-ctl) text-[12px] pressable disabled:opacity-50 ${confirmId === d.id ? "bg-danger text-white font-semibold" : "bg-s3 text-on"}`}>
                 {confirmId === d.id ? "确认撤销" : "撤销"}
               </button>
             )}
@@ -72,6 +80,19 @@ export default function DeviceAdmin() {
         {devices?.length === 0 && <div className="px-3.5 py-3 text-[12px] text-mut">还没有设备</div>}
       </div>
       <CreateDialog open={open} base={gate.base} onClose={() => setOpen(false)} onCreated={load} />
+      <Modal open={!!shown} onClose={() => setShown(null)} width={380}>
+        {shown && (
+          <div className="p-5">
+            <div className="text-[15px] font-bold text-on">「{shown.name}」的设备号</div>
+            <div className="mt-4 rounded-(--r-md) bg-s3 py-5 text-center font-mono text-[26px] font-semibold tracking-[0.12em] text-on select-all" data-testid="shown-code">{shown.code}</div>
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => copyText(shown.code).then(() => toast("已复制设备号", "ok")).catch(() => toast("复制失败，请手动选中复制", "info"))}
+                className="flex-1 h-10 rounded-(--r-ctl) bg-s3 border border-s4/70 text-[13px] text-on pressable">复制</button>
+              <button onClick={() => setShown(null)} className="flex-1 h-10 rounded-(--r-ctl) bg-primary text-on-primary text-[13px] font-semibold pressable">关闭</button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   );
 }
@@ -126,7 +147,7 @@ function CreateDialog({ open, base, onClose, onCreated }: { open: boolean; base:
             <div className="text-[15px] font-bold text-on">「{made.name}」的设备号</div>
             <div className="mt-4 rounded-(--r-md) bg-s3 py-5 text-center font-mono text-[26px] font-semibold tracking-[0.12em] text-on select-all" data-testid="new-code">{made.code}</div>
             <div className="text-[11.5px] text-mut mt-3 leading-relaxed">
-              把它告诉使用这台设备的人：打开应用，在首屏输入这串码即可。<b className="text-on">完整的码只在这里显示一次</b>，关掉后只能看到后 4 位。
+              把它告诉使用这台设备的人：打开应用，在首屏输入这串码即可。之后忘了可以在设备列表里点「查看码」再看。
             </div>
             <div className="flex gap-2 mt-5">
               <button onClick={() => copyText(made.code).then(() => toast("已复制设备号", "ok")).catch(() => toast("复制失败，请手动选中复制", "info"))}
