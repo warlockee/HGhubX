@@ -805,7 +805,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     for (const delay of [50, 150, 300, 500, 800, 1200]) {
       keepAliveTimers.current.push(window.setTimeout(() => {
         const v = videoRef.current?.el();
-        if (v && v.paused) videoRef.current?.play();
+        if (v && v.paused && !v.ended) videoRef.current?.play(); // 播完了的别又从头播起来（退出全屏时会触发）
       }, delay) as unknown as number);
     }
   }, []);
@@ -898,7 +898,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     keepAliveTimers.current = [];
   }, []);
 
-  const lockControls = () => { setPanel(null); setControlsLocked(true); };
+  const lockControls = () => { setPanel(null); setControlsLocked(true); toast("已锁定，防止误触。点画面里的小锁解除", "info"); };
 
   /* 长按倍速期间禁止原生滚动，否则上滑会被列表吃掉、锁不住倍速 */
   useEffect(() => {
@@ -1050,6 +1050,10 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                     else if (store.queue.length) {
                       // 队列里有排着的，播完自动接下一个：首页里直接翻页，其它入口（搜索 / 分类…）回到首页主播放器去播
                       if (mode === "home") go(1); else store.playInHome(store.queue[0]);
+                    } else if (mode !== "home" && index < videoIds.length - 1) {
+                      go(1);   // 搜索 / 分类的结果当成一个播放列表：没有排队的就接着放下一部
+                    } else {
+                      toast("播放完了。点一下画面重播，或在「片库」里选下一部", "info");
                     }
                   }}
                   onError={(m) => {

@@ -10,6 +10,7 @@
 #   ui.sh start | stop | reset   启动 / 强停 / 清空数据（相当于全新安装后首次打开）
 #   ui.sh logs [N]               最近 N 行与应用相关的系统日志（默认 60）
 #   ui.sh rotate land|port       横竖屏
+#   ui.sh net off|on             断网 / 联网（关掉 wifi 和移动数据，测断网时的表现）
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 S="${SERIAL:-emulator-5554}"; PKG="${HG_PKG:-com.hghubx.app}"
@@ -56,5 +57,7 @@ print("" if best is None else f"{best[1]} {best[2]}")' "$1")
   rotate)
     A shell settings put system accelerometer_rotation 0
     [ "${1:-port}" = land ] && A shell settings put system user_rotation 1 || A shell settings put system user_rotation 0 ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  net)
+    if [ "${1:-on}" = off ]; then A shell svc wifi disable; A shell svc data disable; echo "已断网"; else A shell svc wifi enable; A shell svc data enable; echo "已联网"; fi ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
 esac

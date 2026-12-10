@@ -160,7 +160,7 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
           <IList size={15} />片库{queue.length > 0 && <span className="px-1.5 rounded-full bg-white text-black text-[11px]">{queue.length}</span>}
         </button>
       )}
-      <BrowseDrawer wide={wide} currentId={cur} onReveal={(px, dragging) => setReveal((r) => (r.px === px && r.dragging === dragging ? r : { px, dragging }))} />
+      <BrowseDrawer wide={wide} currentId={cur} bottomInset={bottomInset} onReveal={(px, dragging) => setReveal((r) => (r.px === px && r.dragging === dragging ? r : { px, dragging }))} />
     </div>
   );
 }

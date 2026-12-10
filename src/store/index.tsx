@@ -520,10 +520,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const clearSearchHist = useCallback(() => setP((s) => ({ ...s, searchHist: [] })), []);
 
   const logout = useCallback(async () => {
+    const deviceMode = !!userRef.current?.media_key;   // 用设备连接码登录的
     try { await api.logout(); } catch { /* ignore */ }
     setUser(null);
+    // 连接码设备：光清掉登录会留在一个到处「未授权」的片库里——退出就回到输码页
+    if (deviceMode) { await resetGate().catch(() => {}); return; }
     toast("已退出登录", "info");
-  }, [toast]);
+  }, [toast, resetGate]);
 
   const setTheater = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
     setTheaterState((prev) => (typeof v === "function" ? (v as (p: boolean) => boolean)(prev) : v));

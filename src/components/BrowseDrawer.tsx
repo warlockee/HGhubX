@@ -28,12 +28,12 @@ const NowTag = () => <span className="ml-1.5 px-1.5 py-0.5 rounded bg-white/90 t
 /** 主播放器旁边的“片库 / 队列”抽屉：边看边逛，把想看的加进队列。
  *  播放器一直在后面播，这里只负责挑片子，所以不会打断当前的视频。 */
 const WIDE_W = 380;
-export default function BrowseDrawer({ wide, onReveal, currentId }: { wide: boolean; onReveal?: (px: number, dragging: boolean) => void; currentId?: number }) {
+export default function BrowseDrawer({ wide, onReveal, currentId, bottomInset = 0 }: { wide: boolean; onReveal?: (px: number, dragging: boolean) => void; currentId?: number; bottomInset?: number }) {
   const { browse, setBrowse, queue, enqueue, dequeue, promote, clearQueue, playNow: storePlayNow, toast, libraryEpoch, clean, fs } = useStore();
   /* 手机上抽屉盖住了整个屏幕：点了「立即播放」就收起来，让人看到它开始播了 */
   const playNow = (item: QueueItem) => { storePlayNow(item); if (!wide) setBrowse({ open: false }); };
   const [confirmClear, setConfirmClear] = useState(false);
-  useEffect(() => { if (!confirmClear) return undefined; const t = window.setTimeout(() => setConfirmClear(false), 3000); return () => window.clearTimeout(t); }, [confirmClear]);
+  useEffect(() => { if (!confirmClear) return undefined; const t = window.setTimeout(() => setConfirmClear(false), 5000); return () => window.clearTimeout(t); }, [confirmClear]);
   const { open, tab } = browse;
 
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -145,7 +145,7 @@ export default function BrowseDrawer({ wide, onReveal, currentId }: { wide: bool
     <aside ref={asideRef} role="complementary" aria-label="片库与队列" aria-hidden={!open && drag == null}
       {...(!open && drag == null ? { inert: true } : {})}
       className={`absolute top-0 bottom-0 right-0 z-30 flex flex-col text-white border-l border-white/10 ${wide ? "bg-black/80 backdrop-blur-xl" : "bg-[#0a0a0a]"}`}
-      style={{ width: wide ? WIDE_W : "min(100%, 420px)", paddingTop: "var(--sat, 0px)", transform: `translateX(${offset}px)`,
+      style={{ width: wide ? WIDE_W : "min(100%, 420px)", paddingTop: "var(--sat, 0px)", bottom: wide ? 0 : bottomInset, transform: `translateX(${offset}px)`,
         transition: drag != null ? "none" : "transform 300ms cubic-bezier(.32,.72,0,1)", visibility: !open && drag == null ? undefined : "visible" }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setBrowse({ open: false }); } }}>
       <div className="shrink-0 flex items-center gap-1 px-3 pt-3 pb-2 touch-none cursor-grab" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
@@ -175,28 +175,33 @@ export default function BrowseDrawer({ wide, onReveal, currentId }: { wide: bool
               ))}
             </div>
           )}
-          <div ref={listRef} onScroll={onScroll} className={`flex-1 overflow-y-auto px-3 ${wide ? "pb-4" : "pb-28"} space-y-2`}>
-            {items.map((v) => (
-              <div key={v.id} className="flex items-center gap-2.5 p-1.5 rounded-(--r-md) hover:bg-white/8 group">
-                <button onClick={() => (v.id === currentId ? setBrowse({ open: false }) : playNow(toItem(v)))} className="flex items-center gap-2.5 flex-1 min-w-0 text-left" title="立即播放">
+          <div ref={listRef} onScroll={onScroll} className={`flex-1 overflow-y-auto px-3 pb-4 space-y-2`}>
+            {items.map((v) => {
+              const now = v.id === currentId;
+              const meta = [v.duration, ...(v.tags || []).slice(0, 2)].filter(Boolean).join(" · ");
+              return (
+              <div key={v.id} className={`${wide ? "flex items-center gap-2.5" : "flex flex-col gap-1.5"} p-1.5 rounded-(--r-md) hover:bg-white/8 group`}>
+                <button onClick={() => (now ? setBrowse({ open: false }) : playNow(toItem(v)))} className={`flex items-center gap-2.5 min-w-0 text-left ${wide ? "flex-1" : "w-full"}`} title="立即播放">
                   <Thumb src={v.cover} />
                   <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium clamp-2 leading-snug">{v.title}{v.id === currentId && <NowTag />}</div>
-                    <div className="text-[10.5px] text-white/50 mt-0.5 clamp-1">{[v.duration, ...(v.tags || []).slice(0, 2)].filter(Boolean).join(" · ")}</div>
+                    <div className="text-[12.5px] font-medium clamp-2 leading-snug">{v.title}</div>
+                    <div className="text-[10.5px] text-white/50 mt-1 flex items-center gap-1.5 min-w-0">{now && <NowTag />}<span className="clamp-1 min-w-0">{meta}</span></div>
                   </div>
                 </button>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Btn title="下一个播放" dim={v.id === currentId}
-                    onClick={() => { if (v.id === currentId) { toast("这一部正在播放", "info"); return; } enqueue(toItem(v), true); toast("已设为下一个播放", "info"); }}><INext size={14} /></Btn>
-                  <Btn title={inQueue(v.id) ? "从队列移除" : "加入队列"} on={inQueue(v.id)} dim={v.id === currentId}
+                <div className={`flex items-center gap-1.5 ${wide ? "shrink-0" : "w-full justify-end"}`}>
+                  {!wide && <Btn title="播放" label="播放" dim={now} onClick={() => (now ? setBrowse({ open: false }) : playNow(toItem(v)))}><IPlayF size={12} /></Btn>}
+                  <Btn title="下一个播放" label={wide ? undefined : "下一个"} dim={now}
+                    onClick={() => { if (now) { toast("这一部正在播放", "info"); return; } enqueue(toItem(v), true); toast("已设为下一个播放", "info"); }}><INext size={14} /></Btn>
+                  <Btn title={inQueue(v.id) ? "从队列移除" : "加入队列"} label={wide ? undefined : inQueue(v.id) ? "已加入" : "加入队列"} on={inQueue(v.id)} dim={now}
                     onClick={() => {
-                      if (v.id === currentId) { toast("这一部正在播放", "info"); return; }
+                      if (now) { toast("这一部正在播放", "info"); return; }
                       if (inQueue(v.id)) { dequeue(v.id); toast("已从队列移除", "info"); }
                       else { enqueue(toItem(v)); toast(`已加入队列（第 ${queue.length + 1} 位）`, "info"); }
                     }}>{inQueue(v.id) ? <ICheck size={15} /> : <IPlus size={15} />}</Btn>
                 </div>
               </div>
-            ))}
+              );
+            })}
             {loading && <div className="py-4 flex justify-center"><div className="w-6 h-6 spinner" /></div>}
             {!loading && error && <button className="w-full py-3 text-[12px] text-white/70 underline" onClick={() => void load(items.length ? page + 1 : 1, !items.length)}>{error}，点击重试</button>}
             {!loading && !error && !items.length && <div className="py-10 text-center text-[12px] text-white/50">{q ? "没有找到" : "暂无视频"}</div>}
@@ -212,18 +217,20 @@ export default function BrowseDrawer({ wide, onReveal, currentId }: { wide: bool
                 className={`flex items-center gap-1 px-2.5 h-7 rounded-full pressable ${confirmClear ? "bg-red-500 text-white font-semibold" : "bg-white/10 hover:bg-white/20 text-white"}`}><ITrash size={13} />{confirmClear ? "确认清空" : "清空"}</button>
             )}
           </div>
-          <div className={`flex-1 overflow-y-auto px-3 ${wide ? "pb-4" : "pb-28"} space-y-2`}>
+          <div className={`flex-1 overflow-y-auto px-3 pb-4 space-y-2`}>
             {queue.map((v, i) => (
-              <div key={v.id} className="flex items-center gap-2.5 p-1.5 rounded-(--r-md) bg-white/5">
-                <span className="w-5 text-center text-[11px] text-white/45 shrink-0">{i + 1}</span>
-                <Thumb src={v.cover} />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[12.5px] font-medium clamp-2 leading-snug">{v.title}</div>
-                  {v.meta && <div className="text-[10.5px] text-white/50 mt-0.5 clamp-1">{v.meta}</div>}
+              <div key={v.id} className={`${wide ? "flex items-center gap-2.5" : "flex flex-col gap-1.5"} p-1.5 rounded-(--r-md) bg-white/5`}>
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span className="w-5 text-center text-[11px] text-white/45 shrink-0">{i + 1}</span>
+                  <Thumb src={v.cover} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-medium clamp-2 leading-snug">{v.title}</div>
+                    {v.meta && <div className="text-[10.5px] text-white/50 mt-0.5 clamp-1">{v.meta}</div>}
+                  </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className={`flex items-center gap-1.5 ${wide ? "shrink-0" : "w-full justify-end"}`}>
                   <Btn title="立即播放" label={wide ? undefined : "播放"} onClick={() => playNow(v)}><IPlayF size={13} /></Btn>
-                  {i > 0 && <Btn title="移到最前" label={wide ? undefined : "置顶"} onClick={() => promote(v.id)}><IChevronUp size={14} /></Btn>}
+                  {(i > 0 || !wide) && <Btn title="移到最前" label={wide ? undefined : "置顶"} dim={i === 0} onClick={() => { if (i === 0) { toast("已经在最前面了", "info"); return; } promote(v.id); }}><IChevronUp size={14} /></Btn>}
                   <Btn title="从队列移除" label={wide ? undefined : "移除"} onClick={() => dequeue(v.id)}><IClose size={14} /></Btn>
                 </div>
               </div>

@@ -3,7 +3,7 @@ import { api, APP_VERSION, fmt, fmtTime, isMobile, platform } from "../api";
 import { APP_NAME } from "../branding";
 import type { Detail } from "../types";
 import { useStore } from "../store";
-import { Avatar, Empty, Img } from "../components/ui";
+import { Avatar, Empty, Img, Modal } from "../components/ui";
 import { IChevR, IClock, IHeart, ILogout, ISettings, IStar, IUser, IUserF } from "../icons";
 
 /* 我的：结构固定（资料卡 + 我的收藏 / 观看历史）。
@@ -13,6 +13,9 @@ export default function Profile({ wide }: { wide: boolean }) {
   const [tab, setTab] = useState<"fav" | "history">("fav");
   const [cards, setCards] = useState<Detail[]>([]);
   const [loading, setLoading] = useState(false);
+  /* 用设备连接码登录的（个人片库）：没有点赞 / 关注 / 主页那一套，退出 = 回到输码页，要先确认 */
+  const device = !!user?.media_key;
+  const [confirmOut, setConfirmOut] = useState(false);
 
   const ids = tab === "fav" ? favs : history.map((h) => h.id);
   /** 观看记录里这条的进度（收藏页没有） */
@@ -50,15 +53,21 @@ export default function Profile({ wide }: { wide: boolean }) {
             <Avatar size={56} name={user.nickname} hue={280} ring />
             <div className="flex-1 min-w-0">
               <div className="text-[16px] font-bold text-on truncate">{user.nickname}</div>
-              <div className="text-[11px] text-mut mt-0.5">@{user.username} · ID {user.id}</div>
-              <div className="flex gap-3 mt-2 text-[10.5px] text-mut">
-                <span>点赞 <b className="text-on">{fmt(user.counts?.like)}</b></span>
-                <span>收藏 <b className="text-on">{fmt(user.counts?.collect)}</b></span>
-                <span>关注 <b className="text-on">{fmt(user.counts?.following)}</b></span>
-              </div>
+              {device ? (
+                <div className="text-[11px] text-mut mt-0.5">这台设备已连接{user.is_admin ? " · 管理员" : ""}</div>
+              ) : (
+                <>
+                  <div className="text-[11px] text-mut mt-0.5">@{user.username} · ID {user.id}</div>
+                  <div className="flex gap-3 mt-2 text-[10.5px] text-mut">
+                    <span>点赞 <b className="text-on">{fmt(user.counts?.like)}</b></span>
+                    <span>收藏 <b className="text-on">{fmt(user.counts?.collect)}</b></span>
+                    <span>关注 <b className="text-on">{fmt(user.counts?.following)}</b></span>
+                  </div>
+                </>
+              )}
             </div>
-            <button onClick={async () => { await logout(); }}
-              className="w-9 h-9 rounded-full bg-s3 flex items-center justify-center text-mut pressable" aria-label="退出登录">
+            <button onClick={() => { if (device) setConfirmOut(true); else void logout(); }}
+              className="w-9 h-9 rounded-full bg-s3 flex items-center justify-center text-mut pressable" aria-label={device ? "断开这台设备" : "退出登录"}>
               <ILogout size={17} />
             </button>
           </div>
@@ -81,7 +90,7 @@ export default function Profile({ wide }: { wide: boolean }) {
         )}
 
         {/* 关注 / 我的主页 */}
-        {user && (
+        {user && !device && (
           <div className="grid grid-cols-2 gap-2.5 mt-4">
             <button onClick={() => push({ kind: "following" })}
               className="flex items-center gap-2.5 rounded-(--r-md) bg-s2 p-3 text-left pressable elev-1">
@@ -153,6 +162,16 @@ export default function Profile({ wide }: { wide: boolean }) {
 
         <div className="text-center text-[10px] text-dim mt-5">{APP_NAME} {APP_VERSION} · {platform === "android" ? "Android" : platform === "ios" ? "iOS" : platform === "macos" ? "macOS" : "Windows"} 客户端</div>
       </div>
+      <Modal open={confirmOut} onClose={() => setConfirmOut(false)} width={340}>
+        <div className="p-5">
+          <div className="text-[15px] font-bold text-on">断开这台设备？</div>
+          <div className="text-[12px] text-mut mt-2 leading-relaxed">断开后会回到输入连接码的页面，需要重新输入连接码才能再使用。观看历史和收藏保留在本机。</div>
+          <div className="flex gap-2 mt-5">
+            <button onClick={() => setConfirmOut(false)} className="flex-1 h-10 rounded-(--r-ctl) bg-s3 border border-s4/70 text-[13px] text-on pressable">取消</button>
+            <button onClick={() => { setConfirmOut(false); void logout(); }} className="flex-1 h-10 rounded-(--r-ctl) bg-danger text-white text-[13px] font-semibold pressable">断开</button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

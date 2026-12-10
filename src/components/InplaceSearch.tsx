@@ -85,7 +85,7 @@ export function InplaceSearch({ kind, onOpenVideo, onOpenPost, onClose, wide }: 
         <form className="flex-1 flex items-center gap-2 h-11 rounded-(--r-ctl) bg-s3 px-3.5 focus-within:bg-s4 transition-colors"
           onSubmit={(e) => { e.preventDefault(); submit(q); }}>
           <ISearch size={17} className="text-mut shrink-0" />
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={kind === "post" ? "搜索吃瓜帖…" : "搜索短剧…"}
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={kind === "post" ? "搜索吃瓜帖…" : "搜索影片…"}
             className="flex-1 min-w-0 bg-transparent text-[13.5px] text-on placeholder-dim outline-none" />
           {q && <button type="button" onClick={() => { seqRef.current++; busy.current = false; setLoading(false); setQ(""); setSubmitted(""); setItems([]); setPosts([]); }} className="w-5 h-5 rounded-full bg-s4 flex items-center justify-center text-mut pressable"><IClose size={11} /></button>}
         </form>
@@ -93,7 +93,7 @@ export function InplaceSearch({ kind, onOpenVideo, onOpenPost, onClose, wide }: 
 
       <div className="flex-1 scroll-y px-4 pt-3 pb-8">
         {!submitted ? (
-          <div className="flex justify-center py-20"><span className="text-[12px] text-mut">{kind === "post" ? "输入关键词，在本栏目内搜索吃瓜帖" : "输入关键词，在本栏目内搜索短剧"}</span></div>
+          <div className="flex justify-center py-20"><span className="text-[12px] text-mut">{kind === "post" ? "输入关键词，在本栏目内搜索吃瓜帖" : "输入关键词，在本栏目内搜索影片"}</span></div>
         ) : loading && !count ? (
           <div className="flex justify-center py-12"><div className="w-8 h-8 spinner" /></div>
         ) : count ? (
