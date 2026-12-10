@@ -143,6 +143,10 @@ pub fn allowed_ip(ip: IpAddr) -> bool {
 /// 接口返回的其他地址仍按严格模式拦截，所以不会变成通向内网的开放代理。
 pub fn is_source_host(url: &Url) -> bool {
     let Some(host) = url.host_str() else { return false };
+    // 测试包可在构建时把更新地址指到本机测试服务器（VITE_HGHUBX_UPDATE_URL）；正式包没有这个覆盖
+    if crate::updater::override_host().is_some_and(|h| h.eq_ignore_ascii_case(host.trim_end_matches('.'))) {
+        return true;
+    }
     Url::parse(&crate::infra::source::base())
         .ok()
         .and_then(|base| base.host_str().map(|h| h.trim_end_matches('.').eq_ignore_ascii_case(host.trim_end_matches('.'))))

@@ -11,6 +11,7 @@ import DeviceAdmin from "../components/DeviceAdmin";
 import { copyPlaybackLog, initPlaybackLog, setPlaybackLog, tracePlayback, usePlaybackLog } from "../player/diagnostics";
 import { formatNetDiag, shortVerdict } from "../netDiagReport";
 import { copyText } from "../clipboard";
+import { checkForUpdate } from "../updateFlow";
 import { IBack, IBoltF, IBroom, IChevR, IHeart, IInfo, ILink, ILockF, IMoon, IRefresh, ISettings, ISun, IVolMute, IList, Logo } from "../icons";
 
 /* 独立设置页：接入地址 / 外观 / 播放 / 本地数据 / 清理缓存 / 网络诊断 / 关于
@@ -39,6 +40,14 @@ export default function Settings({ onBack, wide }: { onBack: () => void; wide: b
 
   const checkUpdate = async () => {
     setChecking(true);
+    // 安卓：应用内更新（弹出更新对话框，下载并调系统安装器）；其余平台保持原来的 GitHub 检查
+    if (platform === "android") {
+      const r = await checkForUpdate(true);
+      setChecking(false);
+      if (r.result === "latest") toast(`已是最新版本 v${APP_VERSION}`, "ok");
+      else if (r.result === "error") toast(r.message || "检查更新失败，请稍后重试", "info");
+      return;
+    }
     try {
       const info = await api.checkUpdate();
       if (info.has_update) setUpdate(info);

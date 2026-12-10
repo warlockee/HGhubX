@@ -56,9 +56,17 @@ fn proxy_override() -> Option<String> {
 /// 旧客户端仍会往 `127.0.0.1:7897` 建隧道，症状是满屏 `tunnel error: failed to create
 /// underlying connection`（浏览器却是通的，因为它每次都重读系统代理）。所以这里允许重建。
 fn build_client(host: &str, addrs: &[SocketAddr]) -> Result<reqwest::Client, String> {
-    let mut builder = reqwest::Client::builder()
-        .user_agent(UA)
-        .timeout(Duration::from_secs(20))
+    build_client_with(host, addrs, Some(Duration::from_secs(20)))
+}
+
+/// `total` 为整次请求（含读完响应体）的总时限；下载大文件时传 None，改由「30 秒读不到数据」判超时。
+fn build_client_with(host: &str, addrs: &[SocketAddr], total: Option<Duration>) -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder().user_agent(UA);
+    builder = match total {
+        Some(t) => builder.timeout(t),
+        None => builder.read_timeout(Duration::from_secs(30)),
+    };
+    builder = builder
         .connect_timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .referer(false)
@@ -142,6 +150,39 @@ pub fn refresh_client() {
     if let Ok(mut routes) = MEDIA_DNS_ROUTES.lock() {
         *routes = crate::media_dns::Routes::default();
     }
+}
+
+/// 下载大文件用的 GET：照样先过 URL / DNS 检查并固定解析地址、逐跳检查重定向，
+/// 但没有「整次请求 20 秒」的总时限（慢网络下几十 MB 的安装包要几分钟）。
+pub async fn stream_get(raw: &str, range: Option<&str>) -> Result<reqwest::Response, String> {
+    let mut next = network_policy::parse_target(raw)?;
+    for hop in 0..=3 {
+        let strict = network_policy::strict_security();
+        let host = next.host_str().ok_or("目标缺少主机名")?.to_string();
+        let addrs = network_policy::resolve_target(&next, strict).await?;
+        let http = build_client_with(&host, &addrs, None)?;
+        let mut request = http.get(next.clone());
+        if let Some(value) = range {
+            request = request.header("Range", value);
+        }
+        let response = tokio::time::timeout(Duration::from_secs(20), request.send())
+            .await
+            .map_err(|_| "请求超时".to_string())?
+            .map_err(|e| err_text(&e))?;
+        if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Ok(response);
+        }
+        if hop == 3 {
+            break;
+        }
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|h| h.to_str().ok())
+            .ok_or("重定向缺少有效 Location")?;
+        next = network_policy::redirect_target(&next, location)?;
+    }
+    Err("重定向次数超过限制".into())
 }
 
 /// 不可信 GET 的统一入口；自动重定向被关闭，每一跳重新检查 URL、DNS 并固定解析地址。

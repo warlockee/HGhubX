@@ -19,6 +19,7 @@ mod playback_log;
 mod ports;
 mod services;
 mod session;
+mod updater;
 
 use api::Api;
 use tauri::Manager;
@@ -58,6 +59,7 @@ fn allowed_frontend_origin(origin: &str) -> bool {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(updater::plugin())
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
@@ -209,6 +211,15 @@ pub fn run() {
             commands::source::gate_state,
             commands::source::gate_reset,
             api::check_update,
+            updater::update_fetch,
+            updater::update_env,
+            updater::update_progress,
+            updater::update_cancel,
+            updater::update_download,
+            updater::update_install,
+            updater::update_can_install,
+            updater::update_open_install_settings,
+            updater::update_cleanup,
             api::open_url,
             api::set_orientation,
             api::set_text_interaction,

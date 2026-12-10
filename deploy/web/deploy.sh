@@ -1,0 +1,11 @@
+#!/bin/bash
+# 把下载站部署到 alien-hub 的 /data/hghubx-web（幂等）。releases/ 目录由 scripts/android/release.mjs 维护，这里不碰。
+# 用法：deploy/web/deploy.sh [ssh 主机别名，默认 alien-hub]
+set -euo pipefail
+HOST="${1:-alien-hub}"
+DIR=/data/hghubx-web
+cd "$(dirname "$0")"
+ssh "$HOST" "mkdir -p $DIR/site $DIR/releases"
+scp -q compose.yml nginx.conf hg-security.inc "$HOST:$DIR/"
+scp -q site/index.html site/app.js site/qr.js "$HOST:$DIR/site/"
+ssh "$HOST" "cd $DIR && docker compose up -d --force-recreate 2>&1 | tail -3 && docker compose ps --format '{{.Name}} {{.Status}} {{.Ports}}'"

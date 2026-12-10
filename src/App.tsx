@@ -18,6 +18,8 @@ import LoginModal from "./components/LoginModal";
 import SourceGate from "./components/SourceGate";
 import NasSplash from "./components/NasSplash";
 import { ToastHost } from "./components/ui";
+import UpdateDialog from "./components/UpdateDialog";
+import { initAutoUpdate } from "./updateFlow";
 import { DesktopRail, DesktopTitleBar } from "./components/DesktopChrome";
 import { nextRailMode, parseRailMode, toggleHidden, type RailMode } from "./railMode";
 import ResizeHandles from "./components/ResizeHandles";
@@ -309,6 +311,8 @@ function MobileShell() {
 /* ============ 入口 ============ */
 export default function App() {
   const { platform, loginOpen, setLoginOpen, tab, setTab, stack, pop, fs, setFs, gate, gateReady, nas, nasLoaded, toast } = useStore();
+  // 安卓：启动几秒后自动检查更新（至多每 6 小时一次），有新版本弹出更新对话框
+  useEffect(() => (platform === "android" ? initAutoUpdate() : undefined), [platform]);
   useEffect(() => {
     tracePlayback("navigation.change", { tab, stack: stack.map(p => ({ page: p.kind, key: p.key })), login_open: loginOpen });
   }, [tab, stack, loginOpen]);
@@ -399,6 +403,7 @@ export default function App() {
       {isMobile ? <MobileShell /> : <DesktopShell />}
       <LoginModal />
       <ToastHost />
+      {platform === "android" && <UpdateDialog />}
       {/* 登录遮罩键盘处理占位 */}
       {loginOpen && <div className="hidden" onClick={() => setLoginOpen(false)} />}
     </>

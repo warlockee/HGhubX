@@ -4,9 +4,10 @@
  *   · 主 Activity 加 windowSoftInputMode=adjustResize（API 30 以下靠它让窗口随软键盘缩小）；
  *   · MainActivity.kt 换成 scripts/android/templates 里的版本：API 30+ 在 edge-to-edge 下监听键盘高度、
  *     把内容抬起来——输入框下面的按钮（连接 / 创建…）不会被键盘盖住。
+ *   · 应用内更新：补 REQUEST_INSTALL_PACKAGES 权限，复制 UpdaterPlugin.kt（Tauri mobile 插件的 Kotlin 一半）与 R8 保留规则。
  * 幂等：已经补过就什么都不做。tauri.conf.json 的 beforeBuildCommand 会自动调用。
  */
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +18,11 @@ if (!existsSync(manifest)) {
   process.exit(0);
 }
 let xml = readFileSync(manifest, "utf8");
+if (!/REQUEST_INSTALL_PACKAGES/.test(xml)) {
+  xml = xml.replace(/<uses-permission\b/, '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission');
+  writeFileSync(manifest, xml);
+  console.log("[manifest] 已加 REQUEST_INSTALL_PACKAGES（应用内更新要调系统安装器）");
+}
 if (/android:windowSoftInputMode=/.test(xml)) {
   console.log("[manifest] windowSoftInputMode 已设置");
 } else {
@@ -33,4 +39,19 @@ if (existsSync(tpl) && existsSync(dirname(act))) {
     copyFileSync(tpl, act);
     console.log("[manifest] 已更新 MainActivity.kt（键盘抬起内容）");
   } else console.log("[manifest] MainActivity.kt 已是最新");
+}
+
+// 应用内更新插件的 Kotlin 与 R8 规则
+const javaDir = dirname(act);
+const appDir = join(root, "src-tauri", "gen", "android", "app");
+for (const [from, to] of [
+  [join(root, "scripts", "android", "templates", "UpdaterPlugin.kt"), join(javaDir, "UpdaterPlugin.kt")],
+  [join(root, "scripts", "android", "templates", "proguard-hghubx.pro"), join(appDir, "proguard-hghubx.pro")],
+]) {
+  if (!existsSync(from)) continue;
+  mkdirSync(dirname(to), { recursive: true });
+  if (!existsSync(to) || readFileSync(to, "utf8") !== readFileSync(from, "utf8")) {
+    copyFileSync(from, to);
+    console.log(`[manifest] 已更新 ${to.split("/").pop()}`);
+  }
 }
