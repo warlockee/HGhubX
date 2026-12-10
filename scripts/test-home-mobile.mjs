@@ -101,6 +101,12 @@ try {
   const seq = [];
   for (let i = 0; i < 4; i++) { await page.touchscreen.tap(195, 390); await settle(500); seq.push(await exitVisible()); }
   assert.deepEqual(seq, [false, true, false, true], "全屏里每点一下，控件在隐藏 / 显示之间交替：" + seq.join(","));
+  // 全屏里暂停着：点一下画面就播放（画面中央的大播放图标点了要有用），而不是只切换控件
+  await page.evaluate(() => document.querySelector("video").pause());
+  await page.waitForFunction(() => document.querySelector("video").paused);
+  await page.touchscreen.tap(195, 390);
+  await page.waitForFunction(() => !document.querySelector("video").paused, null, { timeout: 5000 }).catch(() => { throw new Error("全屏暂停时点一下画面应该播放"); });
+  assert.equal(await exitVisible(), true, "从暂停点播放后控件是显示的");
   await page.evaluate(() => { const v = document.querySelector("video"); v.muted = true; v.currentTime = v.duration - 0.3; return v.play(); });
   await page.waitForFunction(() => document.querySelector("video").ended, null, { timeout: 8000 });
   await page.touchscreen.tap(195, 390);

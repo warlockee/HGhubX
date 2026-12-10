@@ -208,7 +208,7 @@ function probe(file) {
       const j = JSON.parse(stdout);
       const v = j.streams.find((s) => s.codec_type === "video");
       const a = j.streams.find((s) => s.codec_type === "audio");
-      const r = { duration: Math.round(Number(j.format.duration) || 0), vcodec: v?.codec_name, acodec: a?.codec_name, pixfmt: v?.pix_fmt };
+      const r = { duration: Math.round(Number(j.format.duration) || 0), dur: Number(j.format.duration) || 0, vcodec: v?.codec_name, acodec: a?.codec_name, pixfmt: v?.pix_fmt };
       PROBES[probeKey(file)] = r; probeDirty = true;
       return r;
     }).finally(() => probeJobs.delete(file)));
@@ -219,9 +219,11 @@ function probe(file) {
 /** 能不能原文件直连播放：mp4/m4v/mov 容器 + H.264(yuv420p) + AAC/MP3，所有 WebView 都能硬解，
  *  靠 HTTP Range 拖动进度条，零等待、不占缓存。其余（mkv/avi/HEVC/AC3…）才封装成 HLS。 */
 const DIRECT_EXT = new Set([".mp4", ".m4v", ".mov"]);
+/** 8 位 4:2:0 的 H.264 都能硬解：yuvj420p 只是「全范围色彩」的标记（手机 / 相机拍的常见），不需要转码 */
+const pixOk = (p) => !p || p === "yuv420p" || p === "yuvj420p";
 function canDirectPlay(file, info) {
   return DIRECT_EXT.has(path.extname(file).toLowerCase()) && info.vcodec === "h264" &&
-    (!info.pixfmt || info.pixfmt === "yuv420p") && (!info.acodec || info.acodec === "aac" || info.acodec === "mp3");
+    pixOk(info.pixfmt) && (!info.acodec || info.acodec === "aac" || info.acodec === "mp3");
 }
 
 /* ───────────── 封面 ───────────── */
@@ -285,11 +287,144 @@ const segCount = (m3u8) => (readList(m3u8).match(/^seg_\d+\.ts$/gm) || []).lengt
 const START_SEGMENTS = 3;            // 切出这么多段就先开播（边切边播；hls.js 直播起播需要约 3 段）
 const SMALL_FILE = 48 * 1024 * 1024; // 小文件几秒内就能切完，值得多等一下直接给完整 VOD（可随意拖动）
 
+/* ───────────── 可随意拖动的实时转码（需要重编码的片子） ─────────────
+ * 以前是「从头顺序转、边转边播」：播放列表里只有已经转好的段，没转到的位置根本跳不过去（81 分钟的片要等十几分钟才能拖到结尾）。
+ * 现在：一开始就给出完整时长的 VOD 播放列表（所有分段都列出来），分段按需生成——
+ *   · 请求的分段还没有：从那一段的时间点重新启动 ffmpeg（-ss 精确定位 + -output_ts_offset 保持时间戳连续），几秒内出段；
+ *   · 已经转好的段留在缓存里，往回拖直接用；
+ *   · 转码只比播放位置领先一小段（省 CPU），长时间没人看就停。 */
+const OD_MARK = "ondemand.json";
+const OD_AHEAD_PAUSE = 40;   // 领先播放位置这么多段（4 分钟）就暂停转码
+const OD_AHEAD_RESUME = 15;  // 回落到这么多段再继续
+const OD_IDLE_MS = 10 * 60_000;
+const odJobs = new Map();    // key -> { key, dir, total, start, pos, want, proc, startedAt, lastReq, paused, done, killed }
+const segFile = (dir, n) => path.join(dir, `seg_${String(n).padStart(5, "0")}.ts`);
+const readMark = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, OD_MARK), "utf8")); } catch { return null; } };
+
+function writeVodPlaylist(dir, dur) {
+  // 结尾不足半秒的零头并进上一段：容器时长常比画面多出几十毫秒，单独成段 ffmpeg 未必产得出来
+  const total = Math.max(1, Math.ceil((dur - 0.5) / HLS_TIME));
+  const lines = ["#EXTM3U", "#EXT-X-VERSION:3", `#EXT-X-TARGETDURATION:${HLS_TIME + 1}`, "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD"];
+  for (let i = 0; i < total; i++) {
+    const d = i === total - 1 ? Math.max(0.1, dur - HLS_TIME * (total - 1)) : HLS_TIME;
+    lines.push(`#EXTINF:${d.toFixed(6)},`, `seg_${String(i).padStart(5, "0")}.ts`);
+  }
+  lines.push("#EXT-X-ENDLIST", "");
+  fs.writeFileSync(path.join(dir, "index.m3u8"), lines.join("\n"));
+  fs.writeFileSync(path.join(dir, OD_MARK), JSON.stringify({ total, dur }));
+  return total;
+}
+
+function odStop(key) {
+  const j = odJobs.get(key);
+  if (!j) return;
+  j.killed = true;
+  try { j.proc.kill("SIGCONT"); j.proc.kill("SIGKILL"); } catch {}
+  odJobs.delete(key);
+}
+
+/** 从第 from 段开始转码（会先停掉这部片子正在跑的那个任务） */
+function odStart(key, dir, file, total, from) {
+  odStop(key);
+  const job = { key, dir, total, start: from, pos: from, want: from, proc: null, startedAt: Date.now(), lastReq: Date.now(), paused: false, done: false, killed: false };
+  const t = from * HLS_TIME;
+  const p = spawn("ffmpeg", [
+    "-y", "-v", "error", "-ss", String(t), "-i", file, "-map", "0:v:0", "-map", "0:a:0?", "-sn",
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-force_key_frames", `expr:gte(t,n_forced*${HLS_TIME})`,
+    "-c:a", "aac", "-b:a", "160k", "-ac", "2",
+    "-output_ts_offset", String(t),                        // 时间戳接着整部片子的时间轴走，各次转码出来的段能无缝拼接
+    "-f", "hls", "-hls_time", String(HLS_TIME), "-hls_list_size", "0", "-hls_flags", "temp_file", "-start_number", String(from),
+    "-hls_segment_type", "mpegts", "-hls_segment_filename", path.join(dir, "seg_%05d.ts"), path.join(dir, `run_${from}.m3u8`),
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  job.proc = p;
+  let err = "";
+  p.stderr.on("data", (d) => { err = (err + d).slice(-1000); });
+  p.on("error", () => { job.done = true; });
+  p.on("close", (c) => {
+    job.done = true;
+    if (odJobs.get(key) === job) odJobs.delete(key);
+    if (c && !job.killed) console.error(`[hls] ${key} 从第 ${from} 段转码失败: ${err.trim().split("\n").pop()}`);
+  });
+  odJobs.set(key, job);
+  return job;
+}
+
+setInterval(() => {
+  for (const j of [...odJobs.values()]) {
+    while (j.pos < j.total && fs.existsSync(segFile(j.dir, j.pos))) j.pos++;
+    // 接上了以前已经转好的部分（接下来几段都早就有了）：不必重复劳动，停掉；后面缺的段等请求到了再转
+    const old = (n) => { try { return fs.statSync(segFile(j.dir, n)).mtimeMs < j.startedAt; } catch { return false; } };
+    if (j.pos > j.start && j.pos + 2 < j.total && old(j.pos + 1) && old(j.pos + 2)) { odStop(j.key); continue; }
+    if (Date.now() - j.lastReq > OD_IDLE_MS) { odStop(j.key); continue; }
+    const ahead = j.pos - j.want;
+    try {
+      if (!j.paused && ahead > OD_AHEAD_PAUSE) { j.proc.kill("SIGSTOP"); j.paused = true; }
+      else if (j.paused && ahead < OD_AHEAD_RESUME) { j.proc.kill("SIGCONT"); j.paused = false; }
+    } catch {}
+  }
+}, 500).unref();
+
+/** 取某一段：有就直接给；没有就让转码跳到那里，等它出来。返回文件路径，或 null（超时 / 不是按需目录 / 越界）。 */
+async function odSegment(video, ep, n) {
+  const dir = path.join(CACHE_DIR, "hls", String(video.id), String(ep));
+  const key = `${video.id}/${ep}`;
+  const mark = readMark(dir);
+  if (!mark || n < 0 || n >= mark.total) return null;
+  const f = segFile(dir, n);
+  let j = odJobs.get(key);
+  const touch = (job) => { job.lastReq = Date.now(); job.want = n; };
+  if (fs.existsSync(f)) {
+    if (j) touch(j);
+    else {
+      // 正在顺着往后看：提前把后面缺的段转出来，别等播到了才开始
+      let m = n + 1;
+      while (m < mark.total && m <= n + 3 && fs.existsSync(segFile(dir, m))) m++;
+      if (m < mark.total && m <= n + 3) touch(odStart(key, dir, video.files[ep - 1], mark.total, m));
+    }
+    return f;
+  }
+  // 当前任务马上就会转到这一段（就在它前面几段之内）：等；否则跳过去重新起
+  if (!j || n < j.start || n > j.pos + 3) j = odStart(key, dir, video.files[ep - 1], mark.total, n);
+  touch(j);
+  for (const t0 = Date.now(); Date.now() - t0 < 60_000; await sleep(100)) {
+    if (fs.existsSync(f)) return f;
+    if (j.done && !fs.existsSync(f)) return null;   // 转码失败 / 被别的请求顶掉
+    j.lastReq = Date.now();
+  }
+  return null;
+}
+
+async function ensureOnDemand(video, ep, dir, m3u8, key, file, info) {
+  if (!readMark(dir)) {
+    if (isComplete(m3u8)) { fsp.utimes(dir, new Date(), new Date()).catch(() => {}); return; }   // 旧方式已经完整转好的，照用
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    let dur = info.dur;
+    if (!dur) {   // 旧缓存里只有取整的时长：补取一次精确值
+      try { dur = Number((await execFileP("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file])).stdout) || info.duration; } catch { dur = info.duration; }
+      info.dur = dur; probeDirty = true;
+    }
+    if (!dur) throw new Error("无法读取视频时长");
+    const total = writeVodPlaylist(dir, dur);
+    console.log(`[hls] ${video.category}/${video.title} 按需转码（共 ${total} 段，可随意拖动）`);
+  }
+  fsp.utimes(dir, new Date(), new Date()).catch(() => {});
+  // 预热开头：没有任务在跑、第一段也还没有，就从头转（如果用户是续播到中间，分段请求会把它顶到那个位置）
+  const mark = readMark(dir);
+  if (mark && !odJobs.has(key) && !fs.existsSync(segFile(dir, 0))) odStart(key, dir, file, mark.total, 0);
+}
+
 /** 后台把一集封装成 HLS：H.264+AAC 直接拷贝流（不重编码），其它编码才转码。缓存在磁盘。 */
 async function ensureHls(video, ep = 1) {
   const dir = path.join(CACHE_DIR, "hls", String(video.id), String(ep));
   const m3u8 = path.join(dir, "index.m3u8");
   const key = `${video.id}/${ep}`;
+  {
+    const file0 = video.files[ep - 1];
+    const info0 = await probe(file0);
+    const copyV0 = info0.vcodec === "h264" && pixOk(info0.pixfmt);
+    if (!copyV0 && !hlsJobs.has(key)) return ensureOnDemand(video, ep, dir, m3u8, key, file0, info0);
+  }
   let job = hlsJobs.get(key);
   if (job) { job.lastUsed = Date.now(); if (segCount(m3u8) < START_SEGMENTS) job.foreground = true; rebalance(); }
   else {
@@ -302,7 +437,7 @@ async function ensureHls(video, ep = 1) {
     job.promise = (async () => {
       const file = video.files[ep - 1];
       const info = await probe(file);
-      const copyV = info.vcodec === "h264" && (!info.pixfmt || info.pixfmt === "yuv420p");
+      const copyV = info.vcodec === "h264" && pixOk(info.pixfmt);
       const copyA = !info.acodec || info.acodec === "aac";
       console.log(`[hls] ${video.category}/${video.title} video=${copyV ? "copy" : "x264"} audio=${copyA ? "copy" : "aac"}`);
       await runFfmpeg([
@@ -342,7 +477,7 @@ async function evict() {
   let total = eps.reduce((s, e) => s + e.size, 0);
   for (const e of eps.sort((a, b) => a.t - b.t)) {
     if (total <= CACHE_MAX_BYTES) break;
-    if (hlsJobs.has(e.key)) continue;
+    if (hlsJobs.has(e.key) || odJobs.has(e.key)) continue;
     await fsp.rm(e.d, { recursive: true, force: true });
     total -= e.size;
     console.log(`[cache] 淘汰 ${e.key}，剩余 ${(total / 1024 ** 3).toFixed(1)}GB`);
@@ -604,6 +739,16 @@ const server = http.createServer(async (req, res) => {
     if ((m = url.pathname.match(/^\/media\/hls\/(\d+)\/(\d+)\/(index\.m3u8|seg_\d+\.ts)$/))) {
       const file = path.join(CACHE_DIR, "hls", m[1], m[2], m[3]);
       const isList = m[3].endsWith(".m3u8");
+      if (!isList) {
+        // 按需转码的片子：这一段还没有就让转码跳到这里，等它出来（拖到任意位置都能播）
+        const v = LIBRARY.byId.get(+m[1]);
+        const n = Number(/seg_(\d+)\.ts/.exec(m[3])[1]);
+        if (v && readMark(path.dirname(file))) {
+          if (n >= (readMark(path.dirname(file))?.total ?? 0)) return void res.writeHead(404).end("not found");
+          const ready = await odSegment(v, +m[2], n);
+          if (!ready) return void res.writeHead(503, { "Retry-After": "2", "Cache-Control": "no-store" }).end("segment not ready");
+        }
+      }
       return sendFile(req, res, file, isList ? "application/vnd.apple.mpegurl" : "video/mp2t", { "Cache-Control": isList ? "no-store" : "public, max-age=86400, immutable" });
     }
     // 片库接口（GET + JSON）：客户端定期查 status，version 变了就刷新列表；ids 用来剔除已经不存在的视频
@@ -637,7 +782,7 @@ server.headersTimeout = 125_000;
 server.requestTimeout = 0;
 
 // 退出时带走所有 ffmpeg 子进程（被 SIGSTOP 暂停的也要杀掉，否则会变成孤儿进程一直占着文件）
-const killJobs = () => { subs.shutdown(); for (const j of hlsJobs.values()) try { j.proc?.kill("SIGKILL"); } catch {} };
+const killJobs = () => { subs.shutdown(); for (const j of hlsJobs.values()) try { j.proc?.kill("SIGKILL"); } catch {} for (const k of [...odJobs.keys()]) odStop(k); };
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { killJobs(); process.exit(0); });
 process.on("exit", killJobs);
 

@@ -789,8 +789,9 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     if (!cancelled && g.mode === "idle" && Date.now() - g.t < 260) {
       // 手机：全屏里点一下 = 显示 / 隐藏控件；其余时候点一下 = 播放 / 暂停（和绝大多数视频应用一致，不需要学双击）
       if (!isDesktop && fs) {
-        // 全屏播完了：点一下 = 重播（和竖屏一致）；否则点一下 = 显示 / 隐藏控件
-        if (videoRef.current?.el()?.ended) { setIdle(false); videoRef.current?.toggle(); } else setIdle((v) => !v);
+        // 全屏：暂停着 / 播完了，点一下 = 播放（画面中央有个大播放图标，点它就该播）；正在播时点一下 = 显示 / 隐藏控件
+        const el = videoRef.current?.el();
+        if (el && (el.paused || el.ended)) { setIdle(false); videoRef.current?.toggle(); } else setIdle((v) => !v);
       } else videoRef.current?.toggle();
     }
   };
@@ -1105,7 +1106,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
               {/* 字幕 */}
               {isActive && subDone && subMode !== "off" && (
                 <SubtitleLayer cues={subs.cues} mode={subMode} translated={subs.translated} delay={subDelay} getTime={getVideoTime}
-                  bottom={!isDesktop ? (fs ? "max(12%, 96px)" : "calc(var(--sab, 0px) + 158px)") : undefined} />
+                  bottom={!isDesktop ? (fs ? "max(12%, 96px)" : "calc(var(--sab, 0px) + 166px)") : undefined} />
               )}
 
               {/* 顶部 */}

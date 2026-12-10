@@ -31,6 +31,13 @@ for (const [cate, title, secs, color, ext] of FILMS) {
   execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", `color=c=${color}:s=640x360:r=25:d=${secs}`, "-f", "lavfi", "-i", `sine=frequency=440:duration=${secs}`,
     "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "25", "-c:a", "aac", "-shortest", ...(ext === "mp4" ? ["-movflags", "+faststart"] : []), out]);
 }
+// 一部需要重编码的长片（20 分钟，mpeg4 + mp2，浏览器不能直接播）：用来测「拖到任意位置」——服务端按需转码
+{
+  const d = path.join(media, "纪录片"); fs.mkdirSync(d, { recursive: true });
+  const vf = font ? `drawtext=fontfile='${font}':text='长纪录片':fontsize=40:fontcolor=white:x=(w-tw)/2:y=h/3,drawtext=fontfile='${font}':text='%{eif\\:t/60\\:d}分%{eif\\:mod(t\\,60)\\:d}秒':fontsize=56:fontcolor=white:x=(w-tw)/2:y=h/2` : "null";
+  execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x1a365d:s=640x360:r=15:d=1200", "-f", "lavfi", "-i", "sine=frequency=330:duration=1200",
+    "-vf", vf, "-c:v", "mpeg4", "-q:v", "8", "-c:a", "mp2", "-b:a", "64k", "-shortest", path.join(d, "长纪录片.avi")]);
+}
 // 一部带中文 + 原文双语字幕的片子（同目录 .srt，应用会自动读取）
 const srt = (lines) => lines.map(([a, b, t], i) => `${i + 1}\n${a} --> ${b}\n${t}\n`).join("\n");
 fs.writeFileSync(path.join(media, "旅行", "海边日落.zh.srt"), srt([["00:00:01,000", "00:00:04,000", "你好，欢迎来到海边"], ["00:00:05,000", "00:00:09,000", "夕阳正在慢慢落下"]]));
@@ -47,6 +54,6 @@ const admin = /连接码：([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(log)?.[1]
 if (!admin) { console.error("没有拿到管理员连接码：\n" + log); stop(); }
 const codesCli = (...a) => execFileSync("node", [path.join(root, "nas-backend/codes.mjs"), ...a], { env: { ...env, HGHUBX_CODES: path.join(data, "codes.json") }, encoding: "utf8" });
 const user = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(codesCli("add", "普通测试设备"))[1];
-const info = { port, server: `http://10.0.2.2:${port}`, adminCode: admin, userCode: user, films: FILMS.map((f) => f[1]), dir };
+const info = { port, server: `http://10.0.2.2:${port}`, adminCode: admin, userCode: user, films: [...FILMS.map((f) => f[1]), "长纪录片"], dir };
 fs.writeFileSync("/tmp/hg-test-server.json", JSON.stringify(info, null, 2));
 console.log(JSON.stringify(info, null, 2) + "\n测试服务器已就绪，Ctrl-C 结束。");
