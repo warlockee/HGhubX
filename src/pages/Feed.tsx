@@ -1362,33 +1362,34 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
               {!fs && !clean && !isDesktop && (
                 <div className="absolute inset-x-0 z-20" style={{ bottom: `calc(var(--sab, 0px) + ${bottomInset}px)` }}>
                   <div className="relative px-4 pb-2 flex items-center gap-2">
-                    <p className="flex-1 min-w-0 text-[14px] font-semibold leading-snug hg-ink-2 hg-ov-shadow-strong clamp-2">{meta.title}</p>
+                    {/* 每一屏显示它自己那部的标题（以前每屏都显示当前在播那部的，上下滑时下一屏先露出上一部的标题） */}
+                    <p className="flex-1 min-w-0 text-[14px] font-semibold leading-snug hg-ink-2 hg-ov-shadow-strong clamp-2">{isActive ? meta.title : (details[vid]?.title || cards[vid]?.title || posts[vid]?.title || "")}</p>
                   </div>
                   <div className="relative pt-1.5 pb-2.5">
                     <div className="px-4 flex items-center justify-between">
                       <button onClick={() => setPanel("detail")}
                         className="flex items-center gap-0.5 text-[10.5px] font-medium hg-ink-3 hg-ov-shadow-strong pressable">
-                        {episodes.length > 1 ? `详情 · 第 ${curEp} 集` : "详情"}<IChevR size={11} />
+                        {isActive && episodes.length > 1 ? `详情 · 第 ${curEp} 集` : "详情"}<IChevR size={11} />
                       </button>
-                      <span className="text-[11px] font-medium tabular-nums hg-ink-3 hg-ov-shadow-strong" aria-label="播放时间">{fmtTime(barPct != null ? barPct * (duration || 0) : time)} / {fmtTime(duration)}</span>
+                      {/* 播放时间 / 进度只在当前这一屏渲染并跟着走：以前每一屏都有一份在跟着刷新（30 个进度条一起动画，播放时主线程一直忙，手机发烫） */}
+                      {isActive && <span className="text-[11px] font-medium tabular-nums hg-ink-3 hg-ov-shadow-strong" aria-label="播放时间">{fmtTime(barPct != null ? barPct * (duration || 0) : time)} / {fmtTime(duration)}</span>}
                     </div>
                     {/* 两端往里缩：贴着屏幕边缘的拖动会被系统当成「返回」手势，直接退出应用 */}
-                    <div ref={barRef} className="mx-7 mt-2 relative" style={{ height: 14, touchAction: "none" }}
-                      onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp}>
+                    <div ref={isActive ? barRef : undefined} className="mx-7 mt-2 relative" style={{ height: 14, touchAction: "none" }}
+                      onPointerDown={isActive ? onBarDown : undefined} onPointerMove={isActive ? onBarMove : undefined} onPointerUp={isActive ? onBarUp : undefined} onPointerCancel={isActive ? onBarUp : undefined}>
                       {/* 轨道：几乎看不见，只暗示可拖动 */}
-                      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] rounded-full" style={{ background: "rgba(255,255,255,.1)" }}>
-                        <div className="h-full rounded-full"
-                          style={{ width: `${barProgress * 100}%`, background: "rgba(255,255,255,.26)", transition: barPct !== null ? "none" : "width .25s linear" }} />
+                      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,.1)" }}>
+                        {/* 用 transform（缩放 / 平移）而不是 width / left：只在 GPU 合成层动，不触发排版 */}
+                        <div className="h-full w-full rounded-full"
+                          style={{ transform: `scaleX(${isActive ? barProgress : 0})`, transformOrigin: "left center", background: "rgba(255,255,255,.26)", transition: isActive && barPct === null ? "transform .25s linear" : "none" }} />
                       </div>
                       {/* 进度点：整个进度条唯一的实心元素 */}
-                      <span className="absolute top-1/2 w-[7px] h-[7px] rounded-full bg-white pointer-events-none"
-                        style={{
-                          left: `${barProgress * 100}%`,
-                          transform: "translate(-50%, -50%)",
-                          boxShadow: "0 0 8px rgba(0,0,0,.55)",
-                          transition: barPct !== null ? "none" : "left .25s linear",
-                        }} />
-                      {barPct !== null && (
+                      <span className="absolute inset-x-0 top-1/2 h-0 pointer-events-none"
+                        style={{ transform: `translateX(${(isActive ? barProgress : 0) * 100}%)`, transition: isActive && barPct === null ? "transform .25s linear" : "none" }}>
+                        <span className="absolute left-0 top-0 w-[7px] h-[7px] rounded-full bg-white"
+                          style={{ transform: "translate(-50%, -50%)", boxShadow: "0 0 8px rgba(0,0,0,.55)" }} />
+                      </span>
+                      {isActive && barPct !== null && (
                         <div className="absolute left-1/2 -translate-x-1/2 -top-8 px-2.5 py-1 rounded-md hg-chip-strong backdrop-blur-md text-[12px] font-bold tabular-nums whitespace-nowrap">
                           {fmtTime(barPct * (duration || 0))}
                         </div>

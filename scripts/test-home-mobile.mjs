@@ -64,6 +64,13 @@ try {
   await page.waitForFunction(() => !document.querySelector("video").paused, null, { timeout: 5000 }).catch(() => { throw new Error("点一下画面应该开始播放"); });
   await settle(1600);
   assert.doesNotMatch(await timeLabel(), /^0?0:00\s*\//, "播放中当前时间在走：" + await timeLabel());
+  // 发烫：播放时不能有一直在跑的动画（封面占位闪光只闪几轮就停），进度动画只有当前这一屏的那一份，而且不动 width / left（会触发排版）
+  await settle(6500);
+  const anims = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").map((a) => ({
+    name: a.animationName || "transition:" + a.transitionProperty, iter: a.effect.getTiming().iterations })));
+  assert.equal(anims.filter((a) => a.iter === Infinity).length, 0, "播放时没有无限循环的动画：" + JSON.stringify(anims));
+  assert.ok(anims.filter((a) => /transition:(width|left)/.test(a.name)).length === 0, "进度条不用 width / left 做动画：" + JSON.stringify(anims));
+  assert.ok(anims.filter((a) => a.name === "transition:transform").length <= 2, "进度条动画只有当前这一屏的：" + JSON.stringify(anims));
   await page.touchscreen.tap(195, 330);
   await page.waitForFunction(() => document.querySelector("video").paused, null, { timeout: 5000 }).catch(() => { throw new Error("再点一下画面应该暂停"); });
 

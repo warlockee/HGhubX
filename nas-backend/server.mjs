@@ -330,7 +330,8 @@ function odStart(key, dir, file, total, from) {
   const t = from * HLS_TIME;
   const p = spawn("ffmpeg", [
     "-y", "-v", "error", "-ss", String(t), "-i", file, "-map", "0:v:0", "-map", "0:a:0?", "-sn",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-force_key_frames", `expr:gte(t,n_forced*${HLS_TIME})`,
+    // superfast + crf 24：跳转后第一段出得更快（实测比 veryfast 快约 30%，前三段约 3 秒 → 2 秒），体积只大一成多
+    "-c:v", "libx264", "-preset", "superfast", "-crf", "24", "-pix_fmt", "yuv420p", "-force_key_frames", `expr:gte(t,n_forced*${HLS_TIME})`,
     "-c:a", "aac", "-b:a", "160k", "-ac", "2",
     "-output_ts_offset", String(t),                        // 时间戳接着整部片子的时间轴走，各次转码出来的段能无缝拼接
     "-f", "hls", "-hls_time", String(HLS_TIME), "-hls_list_size", "0", "-hls_flags", "temp_file", "-start_number", String(from),
@@ -384,10 +385,16 @@ async function odSegment(video, ep, n) {
     return f;
   }
   // 当前任务马上就会转到这一段（就在它前面几段之内）：等；否则跳过去重新起
-  if (!j || n < j.start || n > j.pos + 3) j = odStart(key, dir, video.files[ep - 1], mark.total, n);
+  const restart = !j || n < j.start || n > j.pos + 3;
+  if (restart) j = odStart(key, dir, video.files[ep - 1], mark.total, n);
   touch(j);
-  for (const t0 = Date.now(); Date.now() - t0 < 60_000; await sleep(100)) {
-    if (fs.existsSync(f)) return f;
+  const t0 = Date.now();
+  for (; Date.now() - t0 < 60_000; await sleep(50)) {
+    if (fs.existsSync(f)) {
+      // 跳转耗时的现场记录：从请求到这一段出来用了多久（重新起转码 / 等当前任务）
+      if (restart || Date.now() - t0 > 1500) console.log(`[od] ${key} 第 ${n} 段 ${Date.now() - t0}ms ${restart ? "重新起转码" : "等当前任务"}`);
+      return f;
+    }
     if (j.done && !fs.existsSync(f)) return null;   // 转码失败 / 被别的请求顶掉
     j.lastReq = Date.now();
   }
@@ -769,17 +776,19 @@ const server = http.createServer(async (req, res) => {
     if ((m = url.pathname.match(/^\/media\/hls\/(\d+)\/(\d+)\/(index\.m3u8|seg_\d+\.ts)$/))) {
       const file = path.join(CACHE_DIR, "hls", m[1], m[2], m[3]);
       const isList = m[3].endsWith(".m3u8");
+      // 安卓客户端的 hls.js 直接跨域来取（不经应用内代理）：给 CORS 头。鉴权靠路径里的会话令牌，不用 Cookie，所以 * 就够
+      const cors = { "Access-Control-Allow-Origin": "*" };
       if (!isList) {
         // 按需转码的片子：这一段还没有就让转码跳到这里，等它出来（拖到任意位置都能播）
         const v = LIBRARY.byId.get(+m[1]);
         const n = Number(/seg_(\d+)\.ts/.exec(m[3])[1]);
         if (v && readMark(path.dirname(file))) {
-          if (n >= (readMark(path.dirname(file))?.total ?? 0)) return void res.writeHead(404).end("not found");
+          if (n >= (readMark(path.dirname(file))?.total ?? 0)) return void res.writeHead(404, cors).end("not found");
           const ready = await odSegment(v, +m[2], n);
-          if (!ready) return void res.writeHead(503, { "Retry-After": "2", "Cache-Control": "no-store" }).end("segment not ready");
+          if (!ready) return void res.writeHead(503, { ...cors, "Retry-After": "2", "Cache-Control": "no-store" }).end("segment not ready");
         }
       }
-      return sendFile(req, res, file, isList ? "application/vnd.apple.mpegurl" : "video/mp2t", { "Cache-Control": isList ? "no-store" : "public, max-age=86400, immutable" });
+      return sendFile(req, res, file, isList ? "application/vnd.apple.mpegurl" : "video/mp2t", { ...cors, "Cache-Control": isList ? "no-store" : "public, max-age=86400, immutable" });
     }
     // 片库接口（GET + JSON）：客户端定期查 status，version 变了就刷新列表；ids 用来剔除已经不存在的视频
     if (url.pathname === "/library/status") return sendJson(res, libraryStatus());

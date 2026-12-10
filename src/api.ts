@@ -272,6 +272,21 @@ export const dur = (s?: number | string) => {
   return `${m}:${String(ss).padStart(2, "0")}`;
 };
 
+/** 安卓上可以让 WebView 直接向服务器取流的源（不经应用内代理）：
+ *  代理只能一块一块整块交给 WebView，跳转后要来回好几次才出画面；WebView 自己取是边下边播，还能自己做缓存。
+ *  只放行我们自己的服务器，且地址里带会话令牌（/k/…），和 tauri.conf.json 的 CSP（media-src / connect-src）一致；
+ *  其它源照旧走代理。 */
+export const DIRECT_MEDIA_ORIGINS = ["https://media.infer.ing"];
+export function canStreamDirect(src: string): boolean {
+  if (platform !== "android") return false;
+  try {
+    const u = new URL(src);
+    return DIRECT_MEDIA_ORIGINS.includes(u.origin) && u.pathname.startsWith("/k/");
+  } catch {
+    return false;
+  }
+}
+
 /** 非 m3u8 媒体（mp4 等）走 /seg 原样透传 */
 export function directMedia(url: string): string {
   return `${LOCAL}/seg?u=${encodeURIComponent(url)}`;
@@ -285,7 +300,7 @@ export function mediaUrl(url: string): string {
 /** 预热直连 mp4：开头几块 + 文件尾（mp4 的索引 moov 常在末尾）。
  *  切到这个视频时数据已经在本地块缓存里，首帧更快；失败无所谓。m3u8 由后端和 hls.js 自己处理。 */
 export function warmMedia(url: string): void {
-  if (!url || /\.m3u8(\?|$)/i.test(url)) return;
+  if (!url || /\.m3u8(\?|$)/i.test(url) || canStreamDirect(url)) return; // 直连的由 WebView 自己取，预热进代理缓存没用
   const u = directMedia(url);
   for (const range of ["bytes=0-", "bytes=-1048576"]) {
     fetch(u, { headers: { Range: range } }).then((r) => r.arrayBuffer()).catch(() => { /* 预热失败不影响播放 */ });

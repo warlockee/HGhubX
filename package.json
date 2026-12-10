@@ -41,7 +41,8 @@
     "test:update-ui": "node scripts/test-update-ui.mjs",
     "test:release": "node scripts/test-release.mjs",
     "test:site": "node scripts/test-site.mjs",
-    "release:android": "node scripts/android/release.mjs"
+    "release:android": "node scripts/android/release.mjs",
+    "test:seek-snap": "node scripts/test-seek-snap.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

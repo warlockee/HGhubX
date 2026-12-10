@@ -1,6 +1,7 @@
 import Hls from "hls.js";
-import { isLocalMedia, mediaUrl, platform } from "../api";
+import { canStreamDirect, isLocalMedia, mediaUrl, platform } from "../api";
 import { mediaHost, mediaResource, observeHls, type PlaybackTrace } from "./diagnostics";
+import { fragmentStart, isBuffered } from "./seekSnap";
 
 export type PlaybackEngineMode = "hls" | "native";
 
@@ -10,7 +11,8 @@ export type PlaybackEngine = {
   url: string;
   mode: PlaybackEngineMode;
   /** 拖动进度：先让 hls 从目标位置起载，再赋值 currentTime。 */
-  seek: (time: number) => void;
+  /** 返回实际跳到的位置（转码片跳到没缓冲的地方时会对齐到所在分片开头） */
+  seek: (time: number) => number;
   destroy: () => void;
 };
 
@@ -62,10 +64,14 @@ export function createPlaybackEngine({
   video, src, autoPlay, trace, isActive, play, onBuffered, onError, applySettings,
 }: PlaybackEngineOptions): PlaybackEngine {
   // m3u8 走 hls.js；mp4 等原文件走原生 <video>，经本地协议按 Range 取流（拖动进度条不用等切片）
-  const url = isLocalMedia(src) ? src : mediaUrl(src);
-  const mode: PlaybackEngineMode = !url.includes("/seg?u=") && Hls.isSupported() ? "hls" : "native";
+  // 安卓 + 我们自己的服务器：WebView 直接取流（mp4 原生播放；m3u8 由 hls.js 直接跨域取，服务器给了 CORS 头）
+  const direct = canStreamDirect(src);
+  const url = direct ? src : isLocalMedia(src) ? src : mediaUrl(src);
+  const isPlaylist = direct ? /\.m3u8(\?|$)/i.test(new URL(src).pathname) : !url.includes("/seg?u=");
+  const mode: PlaybackEngineMode = isPlaylist && Hls.isSupported() ? "hls" : "native";
   trace("source.load", {
     engine: mode === "hls" ? "hls.js" : "native",
+    direct,
     auto_play: autoPlay,
     resource: mediaResource(src),
     host: mediaHost(src),
@@ -91,7 +97,7 @@ export function createPlaybackEngine({
       hls: null,
       url,
       mode,
-      seek: (time: number) => { video.currentTime = time; },
+      seek: (time: number) => { video.currentTime = time; return time; },
       destroy: () => { destroyed = true; trace("source.cleanup"); },
     };
   }
@@ -154,8 +160,14 @@ export function createPlaybackEngine({
     url,
     mode,
     seek: (time: number) => {
-      if (hls) { try { hls.startLoad(time); } catch { /* ignore */ } }
-      video.currentTime = time;
+      // 跳到还没缓冲的地方：对齐到目标所在分片的开头。分片从关键帧开始，拿到这一片就能立刻出画面；
+      // 精确落在分片中间的话，解码器要从片头一路解到目标点，落在后半段还得等下一片也到了才肯播（实测慢好几秒）。
+      // 已缓冲的地方（双击 / 横滑 ±10 秒多半是）照旧精确跳。
+      const to = hls && !isBuffered(video, time) ? fragmentStart(hls, time) ?? time : time;
+      // 先停掉正在下的分片（多半是旧位置后面的，等它下完白白耽误一两秒），再从目标位置起载
+      if (hls) { try { hls.stopLoad(); hls.startLoad(to); } catch { /* ignore */ } }
+      video.currentTime = to;
+      return to;
     },
     destroy: () => {
       destroyed = true;

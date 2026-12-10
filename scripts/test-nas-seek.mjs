@@ -49,6 +49,11 @@ const startOf = (buf) => { const f = path.join(dir, "probe.ts"); fs.writeFileSyn
 // 直接跳到接近结尾（第 95 段 = 9 分 30 秒）：几秒内拿到，时间戳就在那个位置
 const far = await fetchSeg(95);
 assert.equal(far.status, 200, "拖到接近结尾的分段能取到");
+// 安卓的 hls.js 直接跨域取播放列表和分段（不经应用内代理）：都要带 CORS 头
+for (const u of [play.data.video_url, `${base}seg_00095.ts`]) {
+  const r = await fetch(u, { headers: { Origin: "http://tauri.localhost" } }); await r.arrayBuffer();
+  assert.equal(r.headers.get("access-control-allow-origin"), "*", "HLS 响应带 CORS 头：" + u.split("/").pop());
+}
 assert.ok(far.ms < 20000, `跳到末尾不用等前面的都转完：${far.ms}ms`);
 const farStart = startOf(far.buf);
 assert.ok(Math.abs(farStart - (95 * 6 + 1.4)) < 1.0, `第 95 段的时间戳在 570 秒附近：${farStart}`);

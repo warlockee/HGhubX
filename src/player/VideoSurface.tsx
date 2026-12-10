@@ -77,9 +77,9 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
       const dur = v.duration && Number.isFinite(v.duration) ? v.duration : 0;
       const target = dur > 0 ? Math.max(0, Math.min(dur - 0.15, t)) : Math.max(0, t);
       requestSeek(target, source);
-      engineRef.current?.seek(target);
+      const to = engineRef.current?.seek(target) ?? target;   // 转码片可能对齐到分片开头
       const resume = !v.paused;
-      try { v.currentTime = target; trace("seek.assigned", { target, source }); }
+      try { if (v.currentTime !== to) v.currentTime = to; trace("seek.assigned", { target, to, source }); }
       catch (e) { trace("seek.rejected", { error_name: (e as Error).name }); throw e; }
       if (resume) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
     },
