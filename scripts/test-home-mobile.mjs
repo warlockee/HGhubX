@@ -67,6 +67,50 @@ try {
   await page.touchscreen.tap(195, 330);
   await page.waitForFunction(() => document.querySelector("video").paused, null, { timeout: 5000 }).catch(() => { throw new Error("再点一下画面应该暂停"); });
 
+  // 双击右半边 = 快进 10 秒、左半边 = 快退 10 秒；双击不会被当成两次单击（不会切换播放 / 暂停）
+  const vt = () => page.evaluate(() => document.querySelector("video").currentTime);
+  const near = async (want, msg) => {
+    await page.waitForFunction((w) => Math.abs(document.querySelector("video").currentTime - w) < 1.5, want, { timeout: 4000 })
+      .catch(async () => { throw new Error(`${msg}：期望 ≈${want.toFixed(1)}s，实际 ${(await vt()).toFixed(1)}s`); });
+  };
+  const t0 = await vt();
+  await page.touchscreen.tap(300, 330); await page.touchscreen.tap(300, 330); await settle(500);
+  await near(t0 + 10, "双击右边应快进 10 秒");
+  assert.equal((await video()).paused, true, "双击不应触发单击的播放 / 暂停");
+  await page.touchscreen.tap(300, 330); await settle(450);
+  await near(t0 + 20, "双击之后在同一边再点一下，接着快进 10 秒");
+  assert.equal((await video()).paused, true, "连点快进时也不应触发播放 / 暂停");
+  await settle(700);
+  await page.touchscreen.tap(90, 330); await page.touchscreen.tap(90, 330); await settle(500);
+  await near(t0 + 10, "双击左边应快退 10 秒");
+  assert.equal((await video()).paused, true, "双击左边也不切换播放 / 暂停");
+  await settle(700);
+  // 横滑：手指往左滑 = 快进、往右滑 = 快退
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (x0, x1, y = 330) => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
+    for (let i = 1; i <= 6; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + ((x1 - x0) * i) / 6, y }] }); await settle(16); }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await settle(400);
+  };
+  await swipe(300, 90);
+  await near(t0 + 20, "往左滑应快进 10 秒");
+  await swipe(90, 300);
+  await near(t0 + 10, "往右滑应快退 10 秒");
+  assert.equal((await video()).paused, true, "横滑不切换播放 / 暂停");
+  await settle(400);
+
+  // 上下滑的「残影」：非当前的每一屏都要显示它自己那部的封面，不能显示当前在播那部的
+  const covers = await page.evaluate(() => {
+    const secs = [...document.querySelectorAll(".snap-y section")];
+    const act = secs.find((x) => x.querySelector("video"));
+    const cur = Number(/Film (\d+)/.exec(act?.textContent || "")?.[1]);
+    return { cur, others: secs.filter((x) => x !== act).map((x) => x.querySelector("img")?.getAttribute("src") || "") };
+  });
+  assert.ok(covers.cur > 0 && covers.others.length > 0, "找到当前在播的一屏和其它屏：" + JSON.stringify(covers));
+  assert.ok(covers.others.every((src) => !src.includes(`cover-${covers.cur}.`)), "其它屏不能显示当前在播那部的封面：" + JSON.stringify(covers));
+  assert.equal(new Set(covers.others.filter(Boolean)).size, covers.others.filter(Boolean).length, "每一屏的封面各不相同：" + JSON.stringify(covers));
+
   // 进度条两端往里缩：贴边的拖动会被系统当成「返回」手势退出应用
   const bars = await page.locator(".mx-7").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; }));
   const bar = bars.find((b) => b.y > 0 && b.y < 780); // 当前这一屏的那根

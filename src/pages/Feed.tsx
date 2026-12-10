@@ -47,6 +47,11 @@ type Props = {
 };
 
 const RATES = [1, 1.25, 1.5, 2];
+/** 手机：双击左 / 右半边快退 / 快进的秒数，以及单击要等多久才确认不是双击 */
+const TAP_SEEK_SEC = 10;
+const DOUBLE_TAP_MS = 300; // 和安卓系统的双击判定一样：第一下抬起到第二下按下不超过 300ms
+/** 手机：横滑一次快进 / 快退的秒数（往左滑 = 快进） */
+const SWIPE_SEEK_SEC = 10;
 
 const stripHtml = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
@@ -120,17 +125,14 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   const [lockArmed, setLockArmed] = useState(false);
   const holdRef = useRef(false);
   const lockArmedRef = useRef(false);
-  const [scrub, setScrub] = useState<{ pct: number; target: number } | null>(null);
-  const scrubTarget = useRef<number | null>(null);
   /* 进度条拖动 */
   const barRef = useRef<HTMLDivElement>(null);
   const barScrub = useRef(false);
   const [barPct, setBarPct] = useState<number | null>(null);
   const gesture = useRef<{
     x: number; y: number; startY: number; t: number; timer: number | null;
-    mode: "idle" | "hold" | "scrub" | "pan"; base: number; width: number; playing: boolean;
+    mode: "idle" | "hold" | "swipe" | "pan"; width: number; left: number; playing: boolean;
   } | null>(null);
-  /* 单击 / 双击判定：单击净屏，双击暂停 */
   const endedRef = useRef("");   // 已经处理过「播完了」的那次播放（playKey）
   /* 系统是否真的转成了横屏（iOS 原生旋转后为 true） */
   const [vpLandscape, setVpLandscape] = useState(
@@ -662,7 +664,11 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  /* —— 长按 2x（上滑锁定） / 横拖定位 / 单击暂停 —— */
+  /* —— 长按 2x（上滑锁定） / 横滑快进快退 / 单击暂停 / 双击左右快退快进 —— */
+  /* 双击：画面右半边 = 快进、左半边 = 快退，每次 TAP_SEEK_SEC 秒；双击之后在同一边接着点，每点一下再跳一次（不用再双击）。
+     为了分辨单击和双击，单击（播放 / 暂停、全屏里显示控件）要等 DOUBLE_TAP_MS 确认不是双击后才生效。 */
+  const tapRef = useRef<{ t: number; side: -1 | 1; combo: number; timer: number } | null>(null);
+  const clearTap = () => { if (tapRef.current?.timer) window.clearTimeout(tapRef.current.timer); tapRef.current = null; };
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isDesktop || controlsLocked || !active) return;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -688,10 +694,11 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     if (gesture.current || e.button !== 0) return;
     const el = e.currentTarget;
     const width = el.clientWidth || 1;
+    const left = el.getBoundingClientRect().left;
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     const g = {
-      x: e.clientX, y: e.clientY, startY: e.clientY, t: Date.now(), base: time, width,
-      mode: "idle" as "idle" | "hold" | "scrub" | "pan",
+      x: e.clientX, y: e.clientY, startY: e.clientY, t: Date.now(), width, left,
+      mode: "idle" as "idle" | "hold" | "swipe" | "pan",
       playing: videoRef.current?.el()?.paused === false,
       timer: window.setTimeout(() => {
         const cur = gesture.current;
@@ -739,21 +746,12 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     if (g.mode === "idle") {
       if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) {
         if (g.timer) window.clearTimeout(g.timer);
-        g.mode = "scrub";
-        videoRef.current?.pause();
+        g.mode = "swipe";
       } else if (Math.abs(dy) > 14) {
         if (g.timer) window.clearTimeout(g.timer);
         g.mode = "pan";
       }
       return;
-    }
-
-    if (g.mode === "scrub") {
-      const total = duration || 0;
-      if (!total) return;
-      const target = Math.max(0, Math.min(total, g.base + (dx / g.width) * total));
-      scrubTarget.current = target;
-      setScrub({ pct: (target / total) * 100, target });
     }
   };
 
@@ -786,12 +784,14 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
       setLockArmed(false);
       return;
     }
-    if (g.mode === "scrub") {
-      const target = scrubTarget.current;
-      if (!cancelled && target != null) videoRef.current?.seek(target, "mobile_gesture");
-      setScrub(null);
-      scrubTarget.current = null;
-      if (g.playing && active) videoRef.current?.play();
+    /* 横滑：手指往左滑 = 快进、往右滑 = 快退，每滑一次 SWIPE_SEEK_SEC 秒（连着滑会累加） */
+    if (g.mode === "swipe") {
+      const dx = e ? e.clientX - g.x : 0;
+      if (!cancelled && Math.abs(dx) > 48) {
+        clearTap();
+        seekBy(dx < 0 ? SWIPE_SEEK_SEC : -SWIPE_SEEK_SEC, "mobile_swipe");
+        try { navigator.vibrate?.(10); } catch { /* ignore */ }
+      }
       return;
     }
     /* 上下划手势（swipeEp 开启时 overlay 是 touch-action:none，
@@ -814,6 +814,25 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
       }
     }
     if (!cancelled && g.mode === "idle" && Date.now() - g.t < 260) {
+      const now = Date.now();
+      const side: -1 | 1 = g.x - g.left < g.width / 2 ? -1 : 1;
+      const prev = tapRef.current;
+      // 第二下（或双击之后在同一边接着点）：快进 / 快退，不再当单击
+      if (prev && prev.side === side && g.t - prev.t < (prev.combo ? 650 : DOUBLE_TAP_MS)) {
+        if (prev.timer) window.clearTimeout(prev.timer);
+        tapRef.current = { t: now, side, combo: prev.combo + 1, timer: 0 };
+        seekBy(side * TAP_SEEK_SEC, "mobile_double_tap");
+        try { navigator.vibrate?.(10); } catch { /* ignore */ }
+        return;
+      }
+      clearTap();
+      const timer = window.setTimeout(() => { tapRef.current = null; singleTap(); }, DOUBLE_TAP_MS) as unknown as number;
+      tapRef.current = { t: now, side, combo: 0, timer };
+    }
+  };
+
+  const singleTap = () => {
+    {
       // 手机：全屏里点一下 = 显示 / 隐藏控件；其余时候点一下 = 播放 / 暂停（和绝大多数视频应用一致，不需要学双击）
       // 停在片尾（播完了，或最后一两秒卡住被兜底暂停的）：点一下 = 从头重播，一下就够
       const el = videoRef.current?.el();
@@ -834,6 +853,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
 
   useEffect(() => () => {
     if (gesture.current?.timer) window.clearTimeout(gesture.current.timer);
+    clearTap();
     gesture.current = null;
     holdRef.current = false;
     lockArmedRef.current = false;
@@ -1113,7 +1133,8 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                 </div>
               ) : (
                 <div className="absolute inset-0">
-                  <Img src={detail?.cover || cards[vid]?.cover || posts[vid]?.cover || ""} eager={Math.abs(i - index) <= 1} />
+                  {/* 每一屏用它自己那部的封面（以前这里先取了「当前在播」那部的封面，上下滑时下一屏先露出上一部的画面 = 残影） */}
+                  <Img src={details[vid]?.cover || cards[vid]?.cover || posts[vid]?.cover || ""} eager={Math.abs(i - index) <= 1} />
                   <div className="absolute inset-0" style={{ background: "rgba(0,0,0,.25)" }} />
                 </div>
               )}
@@ -1377,17 +1398,6 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                 </div>
               )}
 
-
-              {/* 横拖定位浮层 */}
-              {!isDesktop && scrub && (
-                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pointer-events-none" style={{ background: "rgba(0,0,0,.25)" }}>
-                  <span className="text-[26px] font-bold hg-ink tabular-nums hg-ov-shadow">{fmtTime(scrub.target)}</span>
-                  <span className="text-[11px] hg-ink-4 mt-1 tabular-nums">/ {fmtTime(duration)}</span>
-                  <div className="mt-4 w-[62%] h-[3px] rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,.25)" }}>
-                    <div className="h-full bg-white" style={{ width: `${scrub.pct}%` }} />
-                  </div>
-                </div>
-              )}
 
               {/* 暂停 / 缓冲 */}
               {isActive && paused && !err && (

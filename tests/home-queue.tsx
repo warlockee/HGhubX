@@ -5,11 +5,11 @@ import "../src/index.css";
 
 // 首页主播放器 + 片库抽屉 + 播放队列。Tauri IPC 被 mock；播放器、队列、抽屉都是真实实现。
 const card = (id: number, tags: string[] = ["A"]) => ({
-  id, title: `Film ${id}`, cover: "", description: "", tags, score: 0, episode_count: 1, total_episodes: 1, hot: 0, like_count: 0, collect_count: 0, is_finished: true,
+  id, title: `Film ${id}`, cover: `/cover-${id}.png`, description: "", tags, score: 0, episode_count: 1, total_episodes: 1, hot: 0, like_count: 0, collect_count: 0, is_finished: true,
 });
 const ALL = [201, 202, 203, 204, 205, 206];
 const detail = (id: number) => ({
-  id, title: `Film ${id}`, description: "", cover: "", tags: [] as string[], score: 0,
+  id, title: `Film ${id}`, description: "", cover: `/cover-${id}.png`, tags: [] as string[], score: 0,
   episode_count: 1, total_episodes: 1, episodes: [{ ep_num: 1, title: "1", duration: 60, status: 1 }],
   counts: { collect: 0, comment: 0, hot: 0, like: 0 }, author: { id: 1, name: "NAS" }, is_finished: true, is_original: 0,
 });
