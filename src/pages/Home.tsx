@@ -87,6 +87,17 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
 
   useEffect(() => { if (!items.length) load(1); /* eslint-disable-next-line */ }, []);
 
+  /* 首页加载失败（多半是断网时打开）：联网后自己恢复，不用用户去点「重试」。联网事件在 WebView 里不可靠，所以每 5 秒再试一次，最多 12 次。 */
+  const homeRetry = useRef(0);
+  useEffect(() => {
+    if (!error || items.length || loading) return undefined;
+    const again = () => { void load(1); };
+    window.addEventListener("online", again);
+    const t = window.setTimeout(() => { if (homeRetry.current >= 12 || navigator.onLine === false) return; homeRetry.current += 1; again(); }, 5000);
+    return () => { window.removeEventListener("online", again); window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error, items.length, loading]);
+
   /* 线路切换后：首页还没拿到数据（加载失败或空）就在新线路上重拉一次。
      已有数据时不动，避免打断正在播放的视频。 */
   useEffect(() => {
@@ -156,7 +167,7 @@ export default function Home({ active, bottomInset, wide = true }: { active: boo
         </div>
       ) : !loading && error ? (
         <div className="absolute inset-0 flex items-center justify-center bg-bg">
-          <Empty icon={<ISearch size={26} />} title="首页加载失败" sub={error} action="重试" onAction={() => void load(1)} />
+          <Empty icon={<ISearch size={26} />} title="首页加载失败" sub={error} action="重试" onAction={() => { homeRetry.current = 0; void load(1); }} />
         </div>
       ) : !loading && done ? (
         <div className="absolute inset-0 flex items-center justify-center bg-bg"><Empty icon={<ISearch size={26} />} title="暂无视频" /></div>

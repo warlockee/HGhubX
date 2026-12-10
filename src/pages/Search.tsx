@@ -67,6 +67,18 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     }
   };
 
+  /* 搜索失败（多半是断网）：联网后自己恢复。每 5 秒再试一次，同一个关键词最多 6 次。 */
+  const searchRetry = useRef({ k: "", n: 0 });
+  useEffect(() => {
+    if (!err || !submitted || loading) return undefined;
+    if (searchRetry.current.k !== submitted) searchRetry.current = { k: submitted, n: 0 };
+    const again = () => { void run(submitted, 1); };
+    window.addEventListener("online", again);
+    const t = window.setTimeout(() => { if (searchRetry.current.n >= 6 || navigator.onLine === false) return; searchRetry.current.n += 1; again(); }, 5000);
+    return () => { window.removeEventListener("online", again); window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [err, submitted, loading]);
+
   const submit = (keyword: string) => {
     const k = keyword.trim();
     if (!k) return;
@@ -127,7 +139,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
           </>
         ) : (
           <>
-            {!err && <div className="text-[11.5px] text-mut mt-1 mb-2.5">「{submitted}」共 <span className="text-primary font-bold">{items.length}</span> 条结果</div>}
+            {!err && !(loading && !items.length) && <div className="text-[11.5px] text-mut mt-1 mb-2.5">「{submitted}」共 <span className="text-primary font-bold">{items.length}</span> 条结果</div>}
             {items.length ? (
               <>
                 <Masonry videos={items} wide={wide} onOpen={(v) => push({ kind: "feed", videoIds: items.map((x) => x.id), index: items.findIndex((x) => x.id === v.id), title: `搜索 · ${submitted}` })} />

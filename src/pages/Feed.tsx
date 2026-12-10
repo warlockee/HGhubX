@@ -488,6 +488,18 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     return () => { window.removeEventListener("online", onOnline); window.clearTimeout(t); };
   }, [err, playKey, retryLoad]);
 
+  /* 片尾兜底：已经播到最后一两秒却一直在「缓冲」（转码片最后一段比播放列表写的短一点时会这样）——
+     当作播完处理：停掉转圈、显示播放键，而不是让人对着转圈等。 */
+  useEffect(() => {
+    if (!waiting || paused || !(duration > 0) || duration - time > 2) return undefined;
+    const t = window.setTimeout(() => {
+      const el = videoRef.current?.el();
+      if (!el || el.ended || el.paused || duration - el.currentTime > 2) return;
+      el.pause(); setWaiting(false); setPaused(true);
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, [waiting, paused, duration, time]);
+
   /* 音量/静音同步 */
   useEffect(() => { videoRef.current?.mute(muted); }, [muted]);
   useEffect(() => { videoRef.current?.volume(volume); }, [volume]);
@@ -803,10 +815,13 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     }
     if (!cancelled && g.mode === "idle" && Date.now() - g.t < 260) {
       // 手机：全屏里点一下 = 显示 / 隐藏控件；其余时候点一下 = 播放 / 暂停（和绝大多数视频应用一致，不需要学双击）
-      if (!isDesktop && fs) {
-        // 全屏：暂停着 / 播完了，点一下 = 播放（画面中央有个大播放图标，点它就该播）；正在播时点一下 = 显示 / 隐藏控件
-        const el = videoRef.current?.el();
-        if (el && (el.paused || el.ended)) { setIdle(false); videoRef.current?.toggle(); } else setIdle((v) => !v);
+      // 停在片尾（播完了，或最后一两秒卡住被兜底暂停的）：点一下 = 从头重播，一下就够
+      const el = videoRef.current?.el();
+      const atEnd = !!el && el.paused && (el.ended || (duration > 0 && duration - el.currentTime < 2));
+      if (atEnd) { setIdle(false); videoRef.current?.seek(0, "replay"); videoRef.current?.play(); }
+      else if (!isDesktop && fs) {
+        // 全屏：暂停着，点一下 = 播放（画面中央有个大播放图标，点它就该播）；正在播时点一下 = 显示 / 隐藏控件
+        if (el && el.paused) { setIdle(false); videoRef.current?.toggle(); } else setIdle((v) => !v);
       } else videoRef.current?.toggle();
     }
   };
