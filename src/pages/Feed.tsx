@@ -50,7 +50,7 @@ const RATES = [1, 1.25, 1.5, 2];
 /** 手机：双击左 / 右半边快退 / 快进的秒数，以及单击要等多久才确认不是双击 */
 const TAP_SEEK_SEC = 10;
 const DOUBLE_TAP_MS = 300; // 和安卓系统的双击判定一样：第一下抬起到第二下按下不超过 300ms
-/** 手机：横滑一次快进 / 快退的秒数（往左滑 = 快进） */
+/** 手机：横滑一次快进 / 快退的秒数（手指往右滑 = 快进、往左滑 = 快退） */
 const SWIPE_SEEK_SEC = 10;
 
 const stripHtml = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
@@ -784,12 +784,12 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
       setLockArmed(false);
       return;
     }
-    /* 横滑：手指往左滑 = 快进、往右滑 = 快退，每滑一次 SWIPE_SEEK_SEC 秒（连着滑会累加） */
+    /* 横滑：手指往右滑 = 快进、往左滑 = 快退（和进度条方向一致），每滑一次 SWIPE_SEEK_SEC 秒（连着滑会累加） */
     if (g.mode === "swipe") {
       const dx = e ? e.clientX - g.x : 0;
       if (!cancelled && Math.abs(dx) > 48) {
         clearTap();
-        seekBy(dx < 0 ? SWIPE_SEEK_SEC : -SWIPE_SEEK_SEC, "mobile_swipe");
+        seekBy(dx > 0 ? SWIPE_SEEK_SEC : -SWIPE_SEEK_SEC, "mobile_swipe");
         try { navigator.vibrate?.(10); } catch { /* ignore */ }
       }
       return;

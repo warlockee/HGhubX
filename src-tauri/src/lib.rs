@@ -1,6 +1,7 @@
 mod adapters;
 mod api;
 mod commands;
+mod crash_report;
 mod domain;
 #[cfg(target_os = "ios")]
 mod ios_layout;
@@ -211,6 +212,7 @@ pub fn run() {
             commands::source::gate_state,
             commands::source::gate_reset,
             api::check_update,
+            crash_report::crash_report_upload,
             updater::update_fetch,
             updater::update_env,
             updater::update_progress,

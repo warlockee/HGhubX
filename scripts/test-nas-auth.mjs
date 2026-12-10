@@ -114,4 +114,15 @@ assert.match(locked.msg, /尝试次数过多/, "连续输错后锁定登录");
 assert.match((await login(code2)).msg, /尝试次数过多/, "锁定期间连正确的码也先不受理");
 assert.equal((await fetch(B + `/k/${l2.data.token}/library/status`)).status, 200, "已登录的设备不受登录限流影响");
 assert.equal((await fetch(B + "/library/status", { headers: { Authorization: `Bearer ${l2.data.token}` } })).status, 200);
+// 崩溃报告：登录设备可以交，写进缓存目录旁的 diag/；没令牌 401；不是 JSON 400
+const post = (p, body, h = {}) => fetch(B + p, { method: "POST", headers: { "Content-Type": "application/json", ...h }, body });
+assert.equal((await post("/diag/report", JSON.stringify({ x: 1 }))).status, 401, "没令牌不能交崩溃报告");
+assert.equal((await post("/diag/report", "not json", { Authorization: `Bearer ${l2.data.token}` })).status, 400);
+const dr = await post(`/k/${l2.data.token}/diag/report`, JSON.stringify({ app: "1.3.4", exits: [{ reason: 6, reasonName: "ANR" }] }));
+assert.equal(dr.status, 200); assert.equal((await dr.json()).status, 1, "登录设备可以交崩溃报告（路径前缀令牌）");
+const diagFiles = fs.readdirSync(path.join(dir, "cache", "diag"));
+assert.equal(diagFiles.length, 1, "报告落盘在 diag/ 下：" + diagFiles.join(","));
+const saved = JSON.parse(fs.readFileSync(path.join(dir, "cache", "diag", diagFiles[0]), "utf8"));
+assert.equal(saved.report.exits[0].reasonName, "ANR"); assert.equal(saved.device.name, "平板", "记下是哪台设备交的");
+assert.equal((await post("/diag/report", "x".repeat(1100 * 1024), { Authorization: `Bearer ${l2.data.token}` })).status, 413, "超大报告拒收");
 console.log("nas-auth: all checks passed"); done(0);

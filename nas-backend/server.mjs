@@ -624,6 +624,21 @@ function sendFile(req, res, file, ctype, extra = {}) {
   stream.pipe(res);
 }
 
+/* 崩溃报告：应用崩溃 / 被系统杀掉后，下次打开时把系统记录的退出原因和崩溃前的诊断日志发上来。
+ * 只收不给：任何已登录设备都能交，但接口不提供读取；查看靠登录服务器看 DATA_DIR/diag/ 下的文件。 */
+const DIAG_DIR = path.join(DATA_DIR || CACHE_DIR, "diag");
+const DIAG_MAX_BYTES = 1024 * 1024;
+const DIAG_KEEP = 200;
+function saveDiag(report, entry) {
+  fs.mkdirSync(DIAG_DIR, { recursive: true });
+  const who = String(entry?.id || "anon").replace(/[^\w-]/g, "").slice(0, 24) || "anon";
+  const name = `${new Date().toISOString().replace(/[:.]/g, "-")}-${who}.json`;
+  fs.writeFileSync(path.join(DIAG_DIR, name), JSON.stringify({ received: new Date().toISOString(), device: { id: entry?.id || "", name: entry?.name || "" }, report }, null, 1));
+  const files = fs.readdirSync(DIAG_DIR).filter((f) => f.endsWith(".json")).sort();
+  for (const f of files.slice(0, Math.max(0, files.length - DIAG_KEEP))) fs.rmSync(path.join(DIAG_DIR, f), { force: true });
+  return name;
+}
+
 function sendJson(res, obj, code = 200) {
   res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify(obj));
 }
@@ -685,6 +700,21 @@ const server = http.createServer(async (req, res) => {
       if (!AUTH_ON) return void res.writeHead(404).end("not found");
       if (!req.entry?.admin) return sendJson(res, { status: 0, msg: "需要管理员权限" }, 403);
       return adminRoute(req, res, url);
+    }
+    if (req.method === "POST" && url.pathname === "/diag/report") {
+      if (AUTH_ON && !req.authed) return sendJson(res, { status: 0, msg: "未授权" }, 401);
+      const chunks = []; let size = 0;
+      for await (const c of req) {
+        size += c.length;
+        if (size > DIAG_MAX_BYTES) return sendJson(res, { status: 0, msg: "报告太大" }, 413);
+        chunks.push(c);
+      }
+      let report;
+      try { report = JSON.parse(Buffer.concat(chunks).toString() || "null"); } catch { return sendJson(res, { status: 0, msg: "报告不是 JSON" }, 400); }
+      if (!report || typeof report !== "object") return sendJson(res, { status: 0, msg: "报告为空" }, 400);
+      const name = saveDiag(report, req.entry);
+      console.log(`[diag] 收到崩溃报告 ${name}`);
+      return sendJson(res, { status: 1, data: { ok: true } });
     }
     if (req.method === "POST" && url.pathname === "/api/edge/request") {
       const chunks = [];

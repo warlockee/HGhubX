@@ -883,6 +883,21 @@ pub struct RangeResponse {
 
 /// 带 Range 的取流（mp4 等原文件直连播放，拖动进度条靠它）。
 /// 上游不支持 Range（返回整个文件）时直接报错，绝不把几个 GB 读进内存。
+/// POST 一段 JSON（崩溃报告用）。走和其它请求一样的网络策略 / 客户端。
+pub async fn post_json(url: &str, body: &Value) -> Result<u16, String> {
+    let target = network_policy::parse_target(url)?;
+    let (target, client) = client_for(target.as_str()).await?;
+    let resp = client
+        .post(target)
+        .timeout(Duration::from_secs(30))
+        .header("Accept", "application/json")
+        .json(body)
+        .send()
+        .await
+        .map_err(|e| err_text(&e))?;
+    Ok(resp.status().as_u16())
+}
+
 pub async fn fetch_range(url: &str, range: &str) -> Result<RangeResponse, String> {
     let referer = format!("{}/", base());
     let mut last = String::new();

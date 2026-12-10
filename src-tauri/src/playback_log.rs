@@ -177,7 +177,8 @@ pub fn bind(dir: &Path) {
             .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .and_then(|v| v["enabled"].as_bool())
-            .unwrap_or(false);
+            // 安卓默认开着：真机上崩了没法现场取日志，崩溃报告要靠它带上崩溃前发生了什么（设置里仍可关）
+            .unwrap_or(cfg!(target_os = "android"));
         ENABLED.store(log.enabled, Ordering::Relaxed);
         if log.enabled {
             if let Err(e) = log.append(

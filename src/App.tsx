@@ -20,6 +20,7 @@ import NasSplash from "./components/NasSplash";
 import { ToastHost } from "./components/ui";
 import UpdateDialog from "./components/UpdateDialog";
 import { initAutoUpdate } from "./updateFlow";
+import { uploadCrashReport } from "./crashReport";
 import { DesktopRail, DesktopTitleBar } from "./components/DesktopChrome";
 import { nextRailMode, parseRailMode, toggleHidden, type RailMode } from "./railMode";
 import ResizeHandles from "./components/ResizeHandles";
@@ -310,9 +311,17 @@ function MobileShell() {
 
 /* ============ 入口 ============ */
 export default function App() {
-  const { platform, loginOpen, setLoginOpen, tab, setTab, stack, pop, fs, setFs, gate, gateReady, nas, nasLoaded, toast } = useStore();
+  const { platform, loginOpen, setLoginOpen, tab, setTab, stack, pop, fs, setFs, gate, gateReady, nas, nasLoaded, toast, user } = useStore();
   // 安卓：启动几秒后自动检查更新（至多每 6 小时一次），有新版本弹出更新对话框
   useEffect(() => (platform === "android" ? initAutoUpdate() : undefined), [platform]);
+  // 安卓：上次崩溃 / 无响应 / 被系统杀掉了，就在连上服务器几秒后把记录发上去（每次启动最多一次）
+  const crashReported = useRef(false);
+  const mediaKey = user?.media_key;
+  useEffect(() => {
+    if (platform !== "android" || !gate.activated || !gate.base || !mediaKey || crashReported.current) return undefined;
+    const t = window.setTimeout(() => { crashReported.current = true; void uploadCrashReport(gate.base); }, 4000);
+    return () => window.clearTimeout(t);
+  }, [platform, gate.activated, gate.base, mediaKey]);
   useEffect(() => {
     tracePlayback("navigation.change", { tab, stack: stack.map(p => ({ page: p.kind, key: p.key })), login_open: loginOpen });
   }, [tab, stack, loginOpen]);

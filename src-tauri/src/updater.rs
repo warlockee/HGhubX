@@ -378,13 +378,13 @@ fn cleanup_dir(dir: &Path, current_code: u64) -> u32 {
 }
 
 #[cfg(target_os = "android")]
-mod native {
+pub(crate) mod native {
     use super::*;
     use tauri::plugin::PluginHandle;
 
     pub struct Handle(pub PluginHandle<tauri::Wry>);
 
-    pub async fn call<T: serde::de::DeserializeOwned>(
+    pub(crate) async fn call<T: serde::de::DeserializeOwned>(
         app: &tauri::AppHandle,
         cmd: &str,
         payload: Value,

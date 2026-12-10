@@ -85,7 +85,7 @@ try {
   await near(t0 + 10, "双击左边应快退 10 秒");
   assert.equal((await video()).paused, true, "双击左边也不切换播放 / 暂停");
   await settle(700);
-  // 横滑：手指往左滑 = 快进、往右滑 = 快退
+  // 横滑：手指往右滑 = 快进、往左滑 = 快退（用户实测后要求的方向）
   const cdp = await page.context().newCDPSession(page);
   const swipe = async (x0, x1, y = 330) => {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
@@ -93,10 +93,10 @@ try {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await settle(400);
   };
-  await swipe(300, 90);
-  await near(t0 + 20, "往左滑应快进 10 秒");
   await swipe(90, 300);
-  await near(t0 + 10, "往右滑应快退 10 秒");
+  await near(t0 + 20, "往右滑应快进 10 秒");
+  await swipe(300, 90);
+  await near(t0 + 10, "往左滑应快退 10 秒");
   assert.equal((await video()).paused, true, "横滑不切换播放 / 暂停");
   await settle(400);
 
