@@ -64,22 +64,7 @@ export default function SubtitleMenu({ caps, status, mode, translated, language,
           <button onClick={onClose} aria-label="关闭" className="text-mut text-[18px] leading-none pressable px-1">×</button>
         </div>
 
-        {!caps.asr ? (
-          <div className="text-[12px] text-mut leading-relaxed">
-            还没有安装字幕组件：{caps.missing.join("、") || "语音识别"}。
-            <div className="mt-2 rounded-(--r-sm) bg-s3 px-2.5 py-2 text-[11px] text-on break-all select-text">{caps.note || "运行 nas-backend/setup-subtitles.sh"}</div>
-          </div>
-        ) : running ? (
-          <>
-            <div className="flex items-center justify-between text-[12.5px]">
-              <span>{STAGE[status.stage || "queued"] || status.message}{status.state === "queued" && status.queued ? `（前面还有 ${status.queued - 1} 个）` : ""}</span>
-              <span className="tabular-nums text-mut">{status.state === "queued" ? "" : `${pct}%`}</span>
-            </div>
-            <div className="mt-2 h-1.5 rounded-full bg-s3 overflow-hidden"><div className="h-full bg-primary transition-[width] duration-500" style={{ width: `${Math.max(3, pct)}%` }} /></div>
-            <div className="text-[10.5px] text-dim mt-2">{status.language ? `识别语言：${langName(status.language)} · ` : ""}可以继续观看，完成后自动显示</div>
-            <button disabled={busy} onClick={() => void act(onCancel)} className="mt-3 w-full h-9 rounded-(--r-ctl) bg-s3 text-[12.5px] pressable disabled:opacity-50">取消</button>
-          </>
-        ) : status.state === "done" && !regen ? (
+        {status.state === "done" && !regen ? (
           <>
             {count === 0 && (
               <div className="text-[12px] text-on mb-2.5 leading-relaxed">没有识别到对白，所以没有字幕可显示。{status.message ? "" : "（片中可能没有人声）"}</div>
@@ -94,14 +79,31 @@ export default function SubtitleMenu({ caps, status, mode, translated, language,
               })}
             </div>
             <div className="text-[10.5px] text-dim mt-2.5 leading-relaxed">
-              识别语言：{langName(language)} · 共 {count} 条{translated ? "" : " · 仅原文（未翻译）"}
+              {caps.asr ? `识别语言：${langName(language)} · ` : ""}共 {count} 条{translated ? "" : " · 仅原文（未翻译）"}
               {status.message ? ` · ${status.message}` : ""}
             </div>
-            <div className="text-[10.5px] text-dim mt-1">快捷键：V 切换显示，[ ] 调整字幕快慢</div>
-            <div className="flex items-center justify-between mt-3 text-[11.5px]">
-              <button onClick={() => setRegen(true)} className="text-mut pressable">重新生成…</button>
-              <button disabled={busy} onClick={() => void act(onRemove)} className="text-danger pressable disabled:opacity-50">删除字幕</button>
+            {desktop && <div className="text-[10.5px] text-dim mt-1">快捷键：V 切换显示，[ ] 调整字幕快慢</div>}
+            {caps.asr && (
+              <div className="flex items-center justify-between mt-3 text-[11.5px]">
+                <button onClick={() => setRegen(true)} className="text-mut pressable">重新生成…</button>
+                <button disabled={busy} onClick={() => void act(onRemove)} className="text-danger pressable disabled:opacity-50">删除字幕</button>
+              </div>
+            )}
+          </>
+        ) : !caps.asr ? (
+          <div className="text-[12.5px] text-on leading-relaxed">
+            这部影片没有字幕。
+            <div className="mt-2 text-[11px] text-mut">把同名的 .srt 字幕文件（比如 片名.zh.srt）放在影片旁边，就会自动出现。</div>
+          </div>
+        ) : running ? (
+          <>
+            <div className="flex items-center justify-between text-[12.5px]">
+              <span>{STAGE[status.stage || "queued"] || status.message}{status.state === "queued" && status.queued ? `（前面还有 ${status.queued - 1} 个）` : ""}</span>
+              <span className="tabular-nums text-mut">{status.state === "queued" ? "" : `${pct}%`}</span>
             </div>
+            <div className="mt-2 h-1.5 rounded-full bg-s3 overflow-hidden"><div className="h-full bg-primary transition-[width] duration-500" style={{ width: `${Math.max(3, pct)}%` }} /></div>
+            <div className="text-[10.5px] text-dim mt-2">{status.language ? `识别语言：${langName(status.language)} · ` : ""}可以继续观看，完成后自动显示</div>
+            <button disabled={busy} onClick={() => void act(onCancel)} className="mt-3 w-full h-9 rounded-(--r-ctl) bg-s3 text-[12.5px] pressable disabled:opacity-50">取消</button>
           </>
         ) : showPicker ? (
           <>

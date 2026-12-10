@@ -129,7 +129,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     mode: "idle" | "hold" | "scrub" | "pan"; base: number; width: number; playing: boolean;
   } | null>(null);
   /* 单击 / 双击判定：单击净屏，双击暂停 */
-  const lastTapRef = useRef<{ timer: number | null }>({ timer: null });
+  const endedRef = useRef("");   // 已经处理过「播完了」的那次播放（playKey）
   /* 系统是否真的转成了横屏（iOS 原生旋转后为 true） */
   const [vpLandscape, setVpLandscape] = useState(
     () => typeof window !== "undefined" && window.innerWidth > window.innerHeight,
@@ -1050,13 +1050,17 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                   onTime={onTimeTick}
                   onDuration={onDurationTick}
                   onSize={(w, h) => setVsize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))}
-                  onPlaying={() => { setPaused(false); setWaiting(false); setHold(false); }}
+                  onPlaying={() => { endedRef.current = ""; setPaused(false); setWaiting(false); setHold(false); }}
                   onPause={() => setPaused(true)}
                   onWaiting={() => setWaiting(true)}
                   onEnded={() => {
+                    if (endedRef.current === playKey) return;   // 「ended 事件」和「接近结尾」检测都可能触发：同一次播放只处理一次
+                    endedRef.current = playKey;
+                    addHistory(curId, curEp, duration || time, duration || time);   // 看完了：历史里记成满格，不留在 0:25 这种半截
                     if (nextEp != null) pickEp(nextEp);
                     else if (store.queue.length) {
                       // 队列里有排着的，播完自动接下一个：首页里直接翻页，其它入口（搜索 / 分类…）回到首页主播放器去播
+                      toast(`接着播放队列里的：${store.queue[0].title}`, "info");
                       if (mode === "home") go(1); else store.playInHome(store.queue[0]);
                     } else if (mode !== "home" && index < videoIds.length - 1) {
                       go(1);   // 搜索 / 分类的结果当成一个播放列表：没有排队的就接着放下一部
@@ -1097,7 +1101,8 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
 
               {/* 字幕 */}
               {isActive && subDone && subMode !== "off" && (
-                <SubtitleLayer cues={subs.cues} mode={subMode} translated={subs.translated} delay={subDelay} getTime={getVideoTime} />
+                <SubtitleLayer cues={subs.cues} mode={subMode} translated={subs.translated} delay={subDelay} getTime={getVideoTime}
+                  bottom={!isDesktop && !fs ? "calc(var(--sab, 0px) + 190px)" : undefined} />
               )}
 
               {/* 顶部 */}
@@ -1491,6 +1496,12 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
               className={`ml-auto shrink-0 flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-bold pressable ${effRate !== 1 ? "bg-primary text-on-primary" : "hg-chip hg-ink-2"}`}>
               <IBoltF size={12} />{effRate}x
             </button>
+            {subs.supported && kind === "video" && (
+              <button onClick={() => setSubOpen(true)} aria-label="字幕"
+                className={`shrink-0 flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-semibold pressable ${subDone && subMode !== "off" ? "bg-primary text-on-primary" : "hg-chip hg-ink-2"}`}>
+                <ICaptions size={14} />字幕
+              </button>
+            )}
             {nextEp != null && (
               <button onClick={() => pickEp(nextEp)}
                 className="shrink-0 flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-semibold hg-chip hg-ink-2 pressable"

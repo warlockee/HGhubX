@@ -22,7 +22,7 @@ const CUES = { version: "v1", language: "ja", translated: true, cues: [
   { s: 5, e: 8, t: "映画を見ましょう。", z: "我们看电影吧。" },
 ] };
 
-async function run({ supportsSubtitles }) {
+async function run({ asr = true, preloaded = false, supportsSubtitles }) {
   let vite, browser;
   const calls = [];
   let polls = 0, started = false;
@@ -45,8 +45,9 @@ async function run({ supportsSubtitles }) {
         if (target.pathname.startsWith("/sub/")) {
           calls.push(target.pathname);
           if (!supportsSubtitles) return route.fulfill({ status: 502, body: "no", headers: { "Access-Control-Allow-Origin": "*" } });
-          if (target.pathname === "/sub/capabilities") return json(route, { asr: true, vad: true, translate: true, missing: [], note: "" });
+          if (target.pathname === "/sub/capabilities") return json(route, asr ? { asr: true, vad: true, translate: true, missing: [], note: "" } : { asr: false, vad: false, translate: false, missing: ["语音识别模型"], note: "运行 nas-backend/setup-subtitles.sh" });
           if (target.pathname === "/sub/101/1/status") {
+            if (preloaded) return json(route, { state: "done", language: "ja", translated: true, version: "side1", count: 2 });   // 影片同目录自带的 .srt
             if (!started) return json(route, { state: "idle" });
             polls += 1;
             return polls < 3 ? json(route, { state: "running", stage: "transcribe", progress: 0.1 + polls * 0.2, message: "正在识别语音…", language: "ja" })
@@ -85,6 +86,41 @@ try {
   assert.equal(await h.page.locator('button[aria-label="字幕"]').count(), 0, "不支持字幕的数据源不应显示字幕按钮");
   await h.page.keyboard.press("v"); await h.page.waitForTimeout(200);
   assert.equal(await h.page.locator('[role="dialog"][aria-label="字幕"]').count(), 0);
+  await h.browser.close(); await h.vite.close();
+
+
+  // ── 服务器不能「生成」字幕（没装语音识别），但影片自带 .srt：照样能选显示模式，且不出现命令行提示 ──
+  h = await run({ supportsSubtitles: true, asr: false, preloaded: true });
+  {
+    const page = h.page;
+    await page.waitForSelector('button[aria-label="字幕"]', { timeout: 5000 });
+    await page.click('button[aria-label="字幕"]');
+    const dlg = page.locator('[role="dialog"][aria-label="字幕"]');
+    await dlg.waitFor();
+    const txt = await dlg.innerText();
+    assert.doesNotMatch(txt, /setup-subtitles|还没有安装字幕组件/, "自带字幕的片子不该让用户去看命令行：" + txt);
+    for (const m of ["关闭", "中文", "原文", "双语"]) assert.ok(await dlg.getByText(m, { exact: true }).first().isVisible(), `显示模式「${m}」可选`);
+    assert.doesNotMatch(txt, /重新生成|删除字幕/, "不能生成时不提供重新生成 / 删除");
+    await dlg.getByText("双语", { exact: true }).click();
+    await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    await page.evaluate(() => { document.querySelector("video").currentTime = 2; });
+    await page.waitForFunction(() => document.querySelector('[aria-live="off"]'), null, { timeout: 4000 });
+    assert.equal(await subtitleText(page), "你好。|こんにちは。", "选双语后同时显示两种");
+  }
+  await h.browser.close(); await h.vite.close();
+
+  // ── 服务器不能生成、这部也没有字幕：说人话，不提脚本 ──
+  h = await run({ supportsSubtitles: true, asr: false, preloaded: false });
+  {
+    const page = h.page;
+    await page.waitForSelector('button[aria-label="字幕"]', { timeout: 5000 });
+    await page.click('button[aria-label="字幕"]');
+    const dlg = page.locator('[role="dialog"][aria-label="字幕"]');
+    await dlg.waitFor();
+    const txt = await dlg.innerText();
+    assert.match(txt, /这部影片没有字幕/, "没有字幕就直说：" + txt);
+    assert.doesNotMatch(txt, /setup-subtitles|\.sh/, "不出现脚本路径");
+  }
   await h.browser.close(); await h.vite.close();
 
   // ── 支持字幕：生成 → 显示 → 切换 ──
