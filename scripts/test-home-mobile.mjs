@@ -92,6 +92,22 @@ try {
     .catch(() => { throw new Error("手机上点片后抽屉应该收起"); });
   await page.waitForFunction(() => !document.querySelector("video").paused, null, { timeout: 8000 }).catch(() => { throw new Error("点片后应该直接播放"); });
 
+  // 全屏：点一下在「显示 / 隐藏」控件之间切换（以前按下时 wake、抬起时又隐藏，点多少次都叫不回来）；播完点一下重播
+  await page.getByRole("button", { name: "收起" }).click().catch(() => {});   // 先把可能开着的抽屉收起
+  await settle(500);
+  await page.getByRole("button", { name: "全屏" }).first().click(); await settle(1200);
+  const exitVisible = () => page.getByRole("button", { name: "退出全屏" }).isVisible().catch(() => false);
+  assert.equal(await exitVisible(), true, "进入全屏时控件是显示的");
+  const seq = [];
+  for (let i = 0; i < 4; i++) { await page.touchscreen.tap(195, 390); await settle(500); seq.push(await exitVisible()); }
+  assert.deepEqual(seq, [false, true, false, true], "全屏里每点一下，控件在隐藏 / 显示之间交替：" + seq.join(","));
+  await page.evaluate(() => { const v = document.querySelector("video"); v.muted = true; v.currentTime = v.duration - 0.3; return v.play(); });
+  await page.waitForFunction(() => document.querySelector("video").ended, null, { timeout: 8000 });
+  await page.touchscreen.tap(195, 390);
+  await page.waitForFunction(() => !document.querySelector("video").paused && document.querySelector("video").currentTime < 5, null, { timeout: 6000 })
+    .catch(() => { throw new Error("全屏里播完后点一下画面应该重播"); });
+  await page.getByRole("button", { name: "退出全屏" }).click().catch(() => {});
+
   // 队列里每项带分类 / 时长和文字按钮
   await page.getByRole("button", { name: "片库与队列" }).click(); await settle(500);
   await drawer.locator("div.group", { hasText: `Film ${others[2]}` }).getByRole("button", { name: "加入队列" }).click(); await settle(200);

@@ -25,6 +25,7 @@ Object.assign(window, {
     invoke(cmd: string, args: Record<string, unknown> = {}) {
       if (cmd === "gate_state") return Promise.resolve({ base: "http://fixture.invalid/", adapter: "edge_v1", activated: true });
       if (cmd === "app_boot") return Promise.resolve({ user: null, logged_in: false, base: "http://fixture.invalid/" });
+      if (cmd === "set_orientation") return Promise.resolve();
       if (cmd === "debug_log" || cmd === "plugin:event|listen") return Promise.resolve(cmd === "debug_log" ? undefined : 1);
       if (cmd === "data_call") {
         const c = (args.command || {}) as Record<string, unknown>;

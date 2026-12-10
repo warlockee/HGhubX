@@ -4,7 +4,7 @@ import type { RankItem, VideoCard } from "../types";
 import { useStore } from "../store";
 import { Masonry, RankRow } from "../components/cards";
 import { Empty } from "../components/ui";
-import { IBack, IClose, IFireF, ISearch, ITrophy } from "../icons";
+import { IBack, IClose, ISearch, ITrophy } from "../icons";
 
 
 export default function Search({ active, wide }: { active: boolean; wide: boolean }) {
@@ -110,7 +110,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
 
             <div className="mt-5 rounded-(--r-md) bg-s2 p-3.5 a-rise">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-on/90"><IFireF size={15} className="text-primary" />分类</span>
+                <span className="text-[13px] font-semibold text-on/90">分类</span>
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
                 {cats.map((t) => (

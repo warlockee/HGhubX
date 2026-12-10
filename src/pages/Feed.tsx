@@ -788,8 +788,10 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     }
     if (!cancelled && g.mode === "idle" && Date.now() - g.t < 260) {
       // 手机：全屏里点一下 = 显示 / 隐藏控件；其余时候点一下 = 播放 / 暂停（和绝大多数视频应用一致，不需要学双击）
-      if (!isDesktop && fs) setIdle((v) => !v);
-      else videoRef.current?.toggle();
+      if (!isDesktop && fs) {
+        // 全屏播完了：点一下 = 重播（和竖屏一致）；否则点一下 = 显示 / 隐藏控件
+        if (videoRef.current?.el()?.ended) { setIdle(false); videoRef.current?.toggle(); } else setIdle((v) => !v);
+      } else videoRef.current?.toggle();
     }
   };
 
@@ -1006,8 +1008,9 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   return (
     <div
       className={`hg-player-ui ${rotated ? "fs-landscape" : (!isDesktop && fs ? "fs-immersive" : "absolute inset-0")} overflow-hidden bg-black player-root ${controlsLocked ? "is-locked" : ""} ${isDesktop ? "player-surface" : ""} ${theater ? "is-theater" : ""} ${isDesktop && idle ? "is-idle" : ""}`}
-      onPointerMove={() => { if (isDesktop || fs) wake(); }}
-      onPointerDown={() => { if (!isDesktop && fs) wake(); }}>
+      onPointerMove={() => { if (isDesktop) wake(); }}>
+      {/* 手机全屏的控件不自动隐藏、也不在按下时「唤醒」：显示 / 隐藏只由「点一下画面」切换（见 onUp）。
+          以前这里按下就 wake()，抬起时又被 onUp 切回隐藏——净效果是点多少次都叫不回控件。 */}
       <div className="absolute inset-0" inert={controlsLocked}>
       {/* 氛围背景 */}
       <div className="absolute inset-0 scale-110 blur-3xl opacity-25 pointer-events-none">
@@ -1065,7 +1068,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                     } else if (mode !== "home" && index < videoIds.length - 1) {
                       go(1);   // 搜索 / 分类的结果当成一个播放列表：没有排队的就接着放下一部
                     } else {
-                      toast("播放完了。点一下画面重播，或在「片库」里选下一部", "info");
+                      toast("播放完了，点一下画面重播", "info");
                     }
                   }}
                   onError={(m) => {
@@ -1102,7 +1105,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
               {/* 字幕 */}
               {isActive && subDone && subMode !== "off" && (
                 <SubtitleLayer cues={subs.cues} mode={subMode} translated={subs.translated} delay={subDelay} getTime={getVideoTime}
-                  bottom={!isDesktop && !fs ? "calc(var(--sab, 0px) + 190px)" : undefined} />
+                  bottom={!isDesktop ? (fs ? "max(12%, 96px)" : "calc(var(--sab, 0px) + 158px)") : undefined} />
               )}
 
               {/* 顶部 */}
@@ -1419,7 +1422,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
       {subOpen && subs.caps && (
         <SubtitleMenu caps={subs.caps} status={subs.status} mode={subMode} translated={subs.translated} language={subs.language || subs.status.language || ""}
           count={subs.cues.length || subs.status.count || 0} desktop={isDesktop}
-          onMode={setSubMode} onStart={(lang, force) => subs.start(lang, force)} onCancel={subs.cancel} onRemove={async () => { await subs.remove(); }}
+          onMode={(m) => { setSubMode(m); if (!isDesktop) setSubOpen(false); /* 手机上选完就收起，别让面板一直盖着画面 */ }} onStart={(lang, force) => subs.start(lang, force)} onCancel={subs.cancel} onRemove={async () => { await subs.remove(); }}
           onClose={() => setSubOpen(false)} />
       )}
 

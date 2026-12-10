@@ -149,11 +149,13 @@ export default function Profile({ wide }: { wide: boolean }) {
                 })}
                   className="relative rounded-(--r-sm) overflow-hidden bg-s1 elev-1 pressable" style={{ paddingTop: "133%" }}>
                   <Img src={c.cover} />
-                  {!!p && (
-                    <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-[9.5px] text-white/90 leading-none">
-                      {[p.ep > 1 ? `第 ${p.ep} 集` : "", p.t > 3 ? fmtTime(p.t) : ""].filter(Boolean).join(" · ")}
-                    </div>
-                  )}
+                  {!!p && (() => {
+                    // 看完了写「已看完」；看到一半写「看到 0:12」；刚点开没看多少就不显示（以前会留一个空的小圆角块）
+                    const done = p.dur > 0 && p.t >= p.dur - 2;
+                    const text = done ? "已看完" : p.t > 3 ? `看到 ${fmtTime(p.t)}` : "";
+                    const label = [p.ep > 1 ? `第 ${p.ep} 集` : "", text].filter(Boolean).join(" · ");
+                    return label ? <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/65 text-[9.5px] text-white/90 leading-none">{label}</div> : null;
+                  })()}
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-1.5">
                     <div className="text-[10.5px] text-white clamp-2 leading-tight">{c.title}</div>
                   </div>
