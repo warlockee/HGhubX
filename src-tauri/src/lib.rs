@@ -169,6 +169,12 @@ pub fn run() {
                 );
                 return;
             }
+            // CORS 预检就地回答，绝不转发：以前它被当成普通 GET 发给上游，
+            // 把整部片（三四百 MB）读进内存再交给 Java，直接 OutOfMemoryError 闪退。
+            if request.method() == tauri::http::Method::OPTIONS {
+                responder.respond(media::preflight_response(request_origin.as_deref()));
+                return;
+            }
             let uri = request.uri().clone();
             // mp4 直连播放靠 Range 拖动进度，必须带给媒体层
             let range = request

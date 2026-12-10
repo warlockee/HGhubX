@@ -401,7 +401,26 @@ fn clamp_end(start: u64, end_req: u64, total: u64, cap: u64) -> u64 {
 /// 是不是需要按 Range 直连的原文件（HLS 分片 / key 不走这条路）。
 fn is_progressive_media(url: &str) -> bool {
     let p = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
-    [".mp4", ".m4v", ".mov", ".webm"].iter().any(|ext| p.ends_with(ext))
+    [".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv", ".flv", ".mpg", ".mpeg", ".3gp", ".ogv"]
+        .iter()
+        .any(|ext| p.ends_with(ext))
+}
+
+/// CORS 预检（OPTIONS）的本地应答：不碰网络、没有正文。
+pub fn preflight_response(origin: Option<&str>) -> Response<Vec<u8>> {
+    let allow = match origin {
+        Some(o) if !o.is_empty() && o != "null" => o,
+        _ => "*",
+    };
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .header("Access-Control-Allow-Origin", allow)
+        .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        .header("Access-Control-Allow-Headers", "Range, Content-Type")
+        .header("Access-Control-Max-Age", "86400")
+        .header("Vary", "Origin")
+        .body(Vec::new())
+        .unwrap()
 }
 
 fn respond_range(status: u16, ctype: &str, content_range: &str, body: Vec<u8>) -> Response<Vec<u8>> {
@@ -663,7 +682,9 @@ pub async fn handle(path: &str, query: &str, origin: &str, range: Option<&str>) 
             ),
             Err(e) => respond(502, "text/plain", e.into_bytes(), "no-store"),
         },
-        "/seg" if range.is_some() && is_progressive_media(&target) => range_response(&target, range.unwrap_or_default()).await,
+        // 整片文件永远按区间取：没带 Range 也当 `bytes=0-`，只回开头一小段（206），
+        // 播放器会接着按区间要。整片一次性读进内存会把手机内存撑爆。
+        "/seg" if is_progressive_media(&target) => range_response(&target, range.unwrap_or("bytes=0-")).await,
         "/seg" => match load_segment(&target).await {
             Ok((ctype, bytes)) => segment_response(&target, ctype.as_deref(), bytes.as_ref().clone(), origin),
             Err(e) => respond(502, "text/plain", e.into_bytes(), "no-store"),
@@ -889,5 +910,17 @@ mod tests {
         assert!(is_progressive_media("http://192.168.1.2:8080/media/file/1/1.mp4?x=1"));
         assert!(!is_progressive_media("http://192.168.1.2:8080/media/hls/1/1/seg_00001.ts"));
         assert!(!is_progressive_media("http://h/index.m3u8"));
+        assert!(is_progressive_media("http://h/a/Movie.MKV"));
+    }
+
+    #[test]
+    fn preflight_is_answered_locally_without_body() {
+        let r = preflight_response(Some("http://tauri.localhost"));
+        assert_eq!(r.status(), StatusCode::NO_CONTENT);
+        assert!(r.body().is_empty());
+        assert_eq!(r.headers()["Access-Control-Allow-Origin"], "http://tauri.localhost");
+        assert!(r.headers()["Access-Control-Allow-Headers"].to_str().unwrap().contains("Range"));
+        assert_eq!(preflight_response(None).headers()["Access-Control-Allow-Origin"], "*");
+        assert_eq!(preflight_response(Some("null")).headers()["Access-Control-Allow-Origin"], "*");
     }
 }
