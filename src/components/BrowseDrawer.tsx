@@ -93,6 +93,18 @@ export default function BrowseDrawer({ wide, onReveal, currentId, bottomInset = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, cate, q, libraryEpoch]);
 
+  /* 加载失败（多半是断网）：联网后自己恢复，不用用户去点。联网事件在 WebView 里不可靠，所以每 5 秒再试一次，最多 6 次。 */
+  const autoRetry = useRef(0);
+  useEffect(() => { autoRetry.current = 0; }, [open, cate, q]);   // 换了分类 / 搜索词 / 重新展开才重新计数（每次重试都会先清掉 error，不能按 error 清零）
+  useEffect(() => {
+    if (!open || !error || loading) return undefined;
+    const again = () => { if (!channels.length) void loadChannels(); void load(items.length ? page + 1 : 1, !items.length); };
+    window.addEventListener("online", again);
+    const t = window.setTimeout(() => { if (autoRetry.current >= 6 || navigator.onLine === false) return; autoRetry.current += 1; again(); }, 5000);
+    return () => { window.removeEventListener("online", again); window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, error, loading]);
+
   const listRef = useRef<HTMLDivElement>(null);
   const onScroll = () => {
     const el = listRef.current;

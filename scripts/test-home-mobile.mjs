@@ -121,6 +121,25 @@ try {
   const row = drawer.locator("div.bg-white\\/5", { hasText: `Film ${others[2]}` });
   assert.ok(await row.getByText("移除", { exact: true }).isVisible(), "手机上队列按钮带文字（移除 / 播放 / 置顶）");
 
+  // 断网时打开：说人话的错误提示；联网后点「重试」能加载出来（以前只对播放器 play() 一下，而播放地址根本没取到，就一直转圈）
+  const overlay = page.getByText("视频暂时无法加载");
+  const loaded = () => page.waitForFunction(() => { const v = document.querySelector("video"); return v && v.readyState >= 2 && v.duration > 50 && !document.body.innerText.includes("视频暂时无法加载"); }, null, { timeout: 15000 });
+  await page.evaluate(() => sessionStorage.setItem("hg-offline", "1"));
+  await page.reload();
+  await overlay.waitFor({ timeout: 15000 });
+  const errText = await page.locator("body").innerText();
+  assert.match(errText, /网络连不上/, "断网提示说人话");
+  assert.doesNotMatch(errText, /error sending request|tcp connect|fixture\.invalid/, "不显示原始英文错误和内部地址");
+  await page.evaluate(() => sessionStorage.removeItem("hg-offline"));
+  await page.getByRole("button", { name: "重试" }).click();
+  await loaded().catch(() => { throw new Error("联网后点「重试」应该能加载出来"); });
+  // 不点重试也会自己恢复（几秒一次的自动重试）
+  await page.evaluate(() => sessionStorage.setItem("hg-offline", "1"));
+  await page.reload();
+  await overlay.waitFor({ timeout: 15000 });
+  await page.evaluate(() => sessionStorage.removeItem("hg-offline"));
+  await loaded().catch(() => { throw new Error("联网后应该在十几秒内自己恢复，不用用户点重试"); });
+
   assert.deepEqual(pageErrors, [], `页面不应抛错：${pageErrors.join(" | ")}`);
   console.log("home-mobile: all checks passed");
 } finally {

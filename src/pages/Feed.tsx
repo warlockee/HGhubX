@@ -75,6 +75,8 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
   const [rate, setRate] = useState(1);
   const [waiting, setWaiting] = useState(false);
   const [err, setErr] = useState("");
+  /** 重试计数：加一就把没拿到的详情 / 播放地址重新取一遍 */
+  const [retryN, setRetryN] = useState(0);
   const [panel, setPanel] = useState<"episodes" | "comments" | "article" | "detail" | null>(null);
   const [descOpen, setDescOpen] = useState(false);
   /* 续播：拿到时长后再 seek 一次（只对进入时那一条生效） */
@@ -357,7 +359,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, videoIds]);
+  }, [index, videoIds, retryN]);
 
   /* 吃瓜帖子：直接拿帖子详情（含 video_url） */
   useEffect(() => {
@@ -415,7 +417,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
       .catch((e) => { if (alive) setErr((e as Error).message || "取播放地址失败"); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [curId, curEp]);
+  }, [curId, curEp, retryN]);
 
   /* 剧集预热：相邻集提前取好播放地址，切集秒开 */
   useEffect(() => {
@@ -465,13 +467,26 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
     setPortraitFit("contain");
   }, [playKey]);
 
-  /* 断网后视频加载失败：联网了就自动重试，不用用户去点「重试」 */
+  /* 重新加载当前这部：把播放地址丢掉重取（断网时它根本没取到；取到过但播放器报错的，重取也会让播放器重新装载） */
+  const retryLoad = useCallback(() => {
+    setErr(""); setWaiting(true);
+    setSources((m) => { if (!(playKey in m)) return m; const next = { ...m }; delete next[playKey]; return next; });
+    setRetryN((n) => n + 1);
+  }, [playKey]);
+  /* 加载失败后自动重试：联网事件在 WebView 里不可靠，所以再加一个每 5 秒一次的兜底，同一部最多自动试 6 次，之后等用户点「重试」 */
+  const autoRetry = useRef({ key: "", n: 0 });
   useEffect(() => {
     if (!err) return undefined;
-    const retry = () => { setErr(""); setWaiting(true); videoRef.current?.play(); };
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [err]);
+    if (autoRetry.current.key !== playKey) autoRetry.current = { key: playKey, n: 0 };
+    const onOnline = () => retryLoad();
+    window.addEventListener("online", onOnline);
+    const t = window.setTimeout(() => {
+      if (autoRetry.current.n >= 6 || navigator.onLine === false) return;
+      autoRetry.current.n += 1;
+      retryLoad();
+    }, 5000);
+    return () => { window.removeEventListener("online", onOnline); window.clearTimeout(t); };
+  }, [err, playKey, retryLoad]);
 
   /* 音量/静音同步 */
   useEffect(() => { videoRef.current?.mute(muted); }, [muted]);
@@ -1376,7 +1391,7 @@ export default function Feed({ videoIds, startIndex = 0, title = "", mode, kind 
                   <div className="rounded-xl p-5 flex flex-col items-center gap-3 text-[13px] hg-ink-2" style={{ background: "rgba(0,0,0,.7)" }}>
                     <span>视频暂时无法加载</span>
                     <span className="text-[10.5px] hg-ink-4 max-w-[240px] text-center break-all">{err}</span>
-                    <button className="hg-link text-[12.5px]" onClick={() => { setErr(""); setWaiting(true); videoRef.current?.play(); }}>重试</button>
+                    <button className="hg-link text-[12.5px]" onClick={() => { autoRetry.current.n = 0; retryLoad(); }}>重试</button>
                   </div>
                 </div>
               )}
