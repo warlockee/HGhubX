@@ -326,8 +326,23 @@ const BLOCK: u64 = 1024 * 1024;
 const RESP_SEQ: u64 = 4 * BLOCK;
 /// 拖动后第一次响应的上限：小块首字节更快。
 const RESP_SEEK: u64 = BLOCK;
-/// 顺序播放时向前预读的块数。
+/// 顺序播放时向前预读的块数（拖动后从 2 块起逐步加到这个数，见 `ramp`）。
 const READ_AHEAD: u64 = 8;
+/// 拖动后的「第一口」：不等 1MB 对齐的整块（起点落在块中间时要下完两块 = 2MB 才出画面），
+/// 直接向上游要这么一小段，画面最快出来；手机网速低时差别最明显（5Mbps：2MB ≈ 3.2s，256KB ≈ 0.4s）。
+const SEEK_FIRST: u64 = 256 * 1024;
+/// 拖动后连续顺序读了几次（每个源）：用来给响应大小和预读量「爬坡」，
+/// 免得第一口刚出画面，紧接着又要等 4MB、同时还有 8MB 的预读在抢带宽。
+static SEQ_RUN: Lazy<Mutex<HashMap<String, u32>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// 拖动后第 n 次顺序响应的（响应上限块数, 预读块数）：1/2 → 2/4 → 4/8。
+fn ramp(run: u32) -> (u64, u64) {
+    match run {
+        0 | 1 => (1, 2),
+        2 => (2, 4),
+        _ => (RESP_SEQ / BLOCK, READ_AHEAD),
+    }
+}
 const BLOCK_CACHE_MAX: usize = 200; // ≈200MB
 
 static BLOCKS: Lazy<Mutex<HashMap<String, (u64, Arc<Vec<u8>>)>>> = Lazy::new(|| Mutex::new(HashMap::new()));
@@ -444,9 +459,9 @@ async fn get_block(url: &str, idx: u64) -> Result<Arc<Vec<u8>>, String> {
     }
 }
 
-fn prefetch_blocks(url: &str, from: u64, total: u64) {
+fn prefetch_blocks(url: &str, from: u64, total: u64, count: u64) {
     let blocks = total.div_ceil(BLOCK);
-    for idx in from..(from + READ_AHEAD).min(blocks) {
+    for idx in from..(from + count).min(blocks) {
         let key = format!("{url}|{idx}");
         if BLOCKS.lock().unwrap().contains_key(&key) || PENDING.lock().unwrap().contains(&key) {
             continue;
@@ -484,7 +499,37 @@ async fn range_response(url: &str, range_header: &str) -> Response<Vec<u8>> {
     // 从上次结束位置往前不远处接着读 = 顺序播放；否则是拖动 / 探测
     let forward = from_range
         && LAST_END.lock().unwrap().get(url).is_some_and(|end| start > *end && start - *end <= 2 * BLOCK || start == *end + 1);
-    let end = clamp_end(start, end_req, total, if forward { RESP_SEQ } else { RESP_SEEK });
+    let run = {
+        let mut runs = SEQ_RUN.lock().unwrap();
+        if runs.len() > 16 { runs.clear(); }
+        let n = if forward { runs.get(url).copied().unwrap_or(0) + 1 } else { 0 };
+        runs.insert(url.to_string(), n);
+        n
+    };
+    let (resp_blocks, ahead) = ramp(run);
+
+    // 拖动 / 探测后的第一口：这一块不在缓存里时，直接向上游要一小段（不等整块），画面先出来；
+    // 同时在后台把它所在的块和后面两块取回来，接下来的顺序读取就能命中缓存。
+    if !forward && from_range && start > 0 && block_get(&format!("{url}|{}", start / BLOCK)).is_none() {
+        let small_end = clamp_end(start, end_req, total, SEEK_FIRST);
+        if let Ok(r) = crate::net::fetch_range(url, &format!("bytes={start}-{small_end}")).await {
+            if r.status == 206 && !r.bytes.is_empty() {
+                let got_end = start + r.bytes.len() as u64 - 1;
+                LAST_END.lock().unwrap().insert(url.to_string(), got_end);
+                // 后台先只取它所在的这一块：同时取好几块会互相抢带宽，反而让马上要用的这块更晚到
+                prefetch_blocks(url, start / BLOCK, total, 1);
+                return respond_range(206, &ctype, &format!("bytes {start}-{got_end}/{total}"), r.bytes);
+            }
+        }
+        // 上游不支持这样取（或失败）：退回下面按块取的老路
+    }
+
+    let mut end = clamp_end(start, end_req, total, if forward { resp_blocks * BLOCK } else { RESP_SEEK });
+    // 拖动后的头两次顺序读取：只给到当前块的末尾（这块在第一口时就已经在后台取了），
+    // 不跨到还没开始取的下一块；之后的读取就都从块边界开始，整块整块地给。
+    if forward && run <= 2 && start % BLOCK != 0 {
+        end = end.min((start / BLOCK + 1) * BLOCK - 1);
+    }
     let (first, last) = (start / BLOCK, end / BLOCK);
 
     // 缺的块并发取
@@ -518,7 +563,7 @@ async fn range_response(url: &str, range_header: &str) -> Response<Vec<u8>> {
         drop(last_end);
         // 顺序读取 / 从文件开头开始读：预读后面几块，起播和连续播放都不断档
         if forward || start == 0 {
-            prefetch_blocks(url, last + 1, total);
+            prefetch_blocks(url, last + 1, total, if start == 0 { READ_AHEAD } else { ahead });
         }
     }
     respond_range(206, &ctype, &format!("bytes {start}-{end}/{total}"), body)
@@ -823,6 +868,13 @@ mod tests {
         assert_eq!(parse_range("items=0-1"), None);
         let total = 100 * BLOCK;
         // 开放区间被裁到本次上限；小请求原样；不越过文件末尾
+        // 拖动后的第一口只要 256KB；之后响应大小与预读量逐步爬坡，不一上来就 4MB + 8 块
+        assert_eq!(clamp_end(5_000_000, u64::MAX, total, SEEK_FIRST), 5_000_000 + SEEK_FIRST - 1);
+        assert_eq!(ramp(0), (1, 2));
+        assert_eq!(ramp(1), (1, 2));
+        assert_eq!(ramp(2), (2, 4));
+        assert_eq!(ramp(3), (RESP_SEQ / BLOCK, READ_AHEAD));
+        assert_eq!(ramp(99), (RESP_SEQ / BLOCK, READ_AHEAD));
         assert_eq!(clamp_end(100, u64::MAX, total, RESP_SEQ), 100 + RESP_SEQ - 1);
         assert_eq!(clamp_end(100, u64::MAX, total, RESP_SEEK), 100 + RESP_SEEK - 1);
         assert_eq!(clamp_end(0, 1, total, RESP_SEQ), 1);
