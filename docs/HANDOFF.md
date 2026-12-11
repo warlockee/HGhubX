@@ -143,4 +143,36 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - [ ] 真机上确认竖滑会不会偶尔弹回（模拟器上 18 次里有 1 次）。
 - [ ] 往回滑时上一部从头播？现在会按观看历史续播，等真机体验再定。
 - [ ] 格式覆盖：webm、AV1 等 ExoPlayer 放不了的，服务端已经转码兜底；真机上再确认。
-- [ ] 桌面版仍是 Tauri；iOS 需要 Xcode。
+- [ ] iOS 需要 Xcode（可以用 GitHub Actions 的 macOS 机器）。
+
+## 5. 桌面 Flutter 版（Windows + macOS，同一个 `flutter_proto/`，2026-12-11 起）
+
+界面和操作照旧版桌面端（Tauri）做。播放逻辑（`feed.dart` 的 `Slot`）、首页播放顺序（`home.dart`）、片库、搜索、我的、设置和安卓共用；桌面专属的在 `lib/desktop/`：
+| 文件 | 内容 |
+|---|---|
+| `shell.dart` | 外壳：44px 自绘标题栏（macOS 用系统红绿灯，`macos/Runner/MainFlutterWindow.swift` 里垂直居中）、侧边栏（完整 / 图标 / 隐藏）、主区域里的子导航（`pageNavKey`，叠加页面不盖住标题栏和侧边栏）、全局快捷键、`deskInit()` |
+| `player.dart` | `FeedView` 在桌面上的 State（`FeedView.createState` 按平台选）：控制条、右侧按钮列、自动隐藏、滚轮、快捷键、锁定、影院、全屏 |
+| `state.dart` | 全屏 / 影院 / 侧边栏 / 片库抽屉的全局状态，键盘分发（后注册的先处理） |
+| `theme.dart` | 旧版的色板（`Tok`）和 `isDesktop` |
+| `mpv_backend.dart` | video_player → mpv（media_kit）。从 video_player_media_kit 拷来改：没有声音设备时静音照放（`audio-fallback-to-null`）、网络缓存、音频设备报错不算播放失败 |
+| `legacy.dart` | 第一次启动迁移旧 Tauri 版的登录（`session.json` / `source.json`）和收藏等（Windows 读 WebView2 的 LevelDB，含 Snappy 解压；macOS 用 `/usr/bin/sqlite3` 读 WKWebView 的 localStorage）。测试：`dart run tool/test_legacy.dart <LevelDB 目录>` |
+| `update.dart` | 应用内更新：`latest.json` 的 `windows`（Inno Setup 安装程序，`/SILENT` 静默装，装完自动重开）/ `macos`（`.app` 的 zip，退出后脚本替换再打开） |
+| `crashlog.dart` | 没接住的 Dart 异常记到 `crash.log`，下次启动由 `crash.dart` 发到自己的服务器 |
+
+- 首页右侧片库抽屉 = `LibraryPage(onClose: …)`（嵌入模式，不 `Navigator.pop`）。
+- Windows 安装到 `%LOCALAPPDATA%\Programs\HGhubX`（不要管理员）。安装程序会静默卸掉旧的 Tauri 版（不带 `/DELETEAPPDATA`，数据留给迁移）。
+- macOS：不开沙盒（要读旧版数据、自己替换 .app），bundle id `com.hghubx.app`，最低 macOS 12，通用二进制。没有开发者证书，只做临时签名：第一次打开要右键→打开（下载页写了）；应用内更新下的文件没有隔离标记，之后不会再拦。
+- Windows 没有代码签名证书：SmartScreen 第一次会提示「更多信息 → 仍要运行」。
+
+### 发版
+`node scripts/desktop/release.mjs --bump minor --notes-file …`：改 `pubspec.yaml` 版本并提交推送 → 触发 `.github/workflows/desktop.yml`（只手动触发；Windows 约 6 分钟，macOS 约 7 分钟，各自带冒烟测试：装好、打开、20 秒后还在运行、截图）→ 下载产物校验 → 传到 `get.infer.ing/releases/` → 改 `latest.json` 的 `windows` / `macos`（`release-lib.mjs` 的 `desktopEntries`；安卓发版脚本会原样保留这两个键）。`--dry-run` 不上传；`--run-id` 复用已跑完的 CI。安卓和桌面共用版本号。
+下载页（`deploy/web/site`）在电脑上显示「电脑版」：按系统放主按钮，macOS 给 dmg（清单里 `macos.dmg`）。
+
+### 本机测试（Linux 构建，界面和 Win/mac 一样）
+- 工具链：`source ~/.hghubx-desk-env`（micromamba 环境 `~/.local/opt/desk`：clang、cmake、ninja、libmpv、xdotool）。`flutter build linux --debug --dart-define=HG_SERVER=http://127.0.0.1:18080`。
+- 显示：自己起的 Xvfb `:55`（`~/.local/opt/xvfb`，从 deb 解出来的；它固定找 `/usr/bin/xkbcomp`，二进制里改成了 `/tmp/xk`，要有 `ln -s ~/.local/opt/xvfb/usr/bin /tmp/xk`）。中文字体放在 `XDG_DATA_HOME/fonts`。截图 `/usr/bin/ffmpeg -f x11grab -i :55 -frames:v 1 x.png`，操作用 `xdotool`。
+- 软件渲染很慢，第一帧要几十秒；热重启会让 media_kit 崩，改完重新 `flutter run`。
+
+### TODO
+- [ ] 真机（Windows、Mac）上过一遍：播放、快捷键、滚轮、全屏、更新、从旧版迁移。
+- [ ] 旧版桌面端的「内置 NAS（本机媒体文件夹）」没有移植，等用户说要不要。
