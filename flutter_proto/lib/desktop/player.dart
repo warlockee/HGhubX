@@ -18,6 +18,7 @@ import '../feed.dart';
 import '../store.dart';
 import '../subtitles.dart';
 import '../ui.dart';
+import 'smoke.dart';
 import 'state.dart';
 import 'theme.dart';
 
@@ -43,7 +44,15 @@ class DeskFeedState extends State<FeedView> with WidgetsBindingObserver {
     Store.i.addListener(_onStore);
     addKeyHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+    if (smoke) {
+      _smokeTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        final s = slot;
+        if (s != null && s.ready && s.ctl?.value.isPlaying == true) smokePlaying(s.film.title, s.position);
+      });
+    }
   }
+
+  Timer? _smokeTimer;
 
   @override
   void didUpdateWidget(FeedView old) {
@@ -64,6 +73,7 @@ class DeskFeedState extends State<FeedView> with WidgetsBindingObserver {
     Store.i.removeListener(_onStore);
     removeKeyHandler(_onKey);
     _nextTimer?.cancel();
+    _smokeTimer?.cancel();
     for (final s in slots.values) {
       s.removeListener(_onSlot);
       s.dispose();

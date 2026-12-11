@@ -2,6 +2,7 @@
 // 合成测试服务器：生成一批无害的测试视频（带画面标题和计时），起真实的 nas-backend，并创建「普通设备」和「管理员设备」两个连接码。
 // 给安卓 / iOS 模拟器里的盲测用——不碰真实片库。模拟器里用 http://10.0.2.2:<端口> 访问（iOS 模拟器用 http://127.0.0.1:<端口>）。
 //   node scripts/android/test-server.mjs [--port 18080]      Ctrl-C 结束；连接码写进 /tmp/hg-test-server.json
+//   --quick：只生成两部短片（CI 里桌面版冒烟测试用）  --info <路径>：连接码写到别处（Windows 上没有 /tmp）
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,6 +11,8 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]) || 18080;
+const quick = process.argv.includes("--quick");
+const infoPath = process.argv.includes("--info") ? process.argv[process.argv.indexOf("--info") + 1] : "/tmp/hg-test-server.json";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-testlib-"));
 const media = path.join(dir, "media"), data = path.join(dir, "data");
 
@@ -21,6 +24,7 @@ const FILMS = [
   ["动画", "小猫学走路", 20, "0xd69e2e", "mp4"], ["动画", "会飞的纸飞机", 28, "0x319795", "mp4"],
 ];
 const font = ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"].find((f) => fs.existsSync(f));
+if (quick) FILMS.splice(2);
 for (const [cate, title, secs, color, ext] of FILMS) {
   const d = path.join(media, cate); fs.mkdirSync(d, { recursive: true });
   const out = path.join(d, `${title}.${ext}`);
@@ -32,7 +36,7 @@ for (const [cate, title, secs, color, ext] of FILMS) {
     "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "25", "-c:a", "aac", "-shortest", ...(ext === "mp4" ? ["-movflags", "+faststart"] : []), out]);
 }
 // 一部需要重编码的长片（20 分钟，mpeg4 + mp2，浏览器不能直接播）：用来测「拖到任意位置」——服务端按需转码
-{
+if (!quick) {
   const d = path.join(media, "纪录片"); fs.mkdirSync(d, { recursive: true });
   const vf = font ? `drawtext=fontfile='${font}':text='长纪录片':fontsize=40:fontcolor=white:x=(w-tw)/2:y=h/3,drawtext=fontfile='${font}':text='%{eif\\:t/60\\:d}分%{eif\\:mod(t\\,60)\\:d}秒':fontsize=56:fontcolor=white:x=(w-tw)/2:y=h/2` : "null";
   execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x1a365d:s=640x360:r=15:d=1200", "-f", "lavfi", "-i", "sine=frequency=330:duration=1200",
@@ -54,6 +58,6 @@ const admin = /连接码：([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(log)?.[1]
 if (!admin) { console.error("没有拿到管理员连接码：\n" + log); stop(); }
 const codesCli = (...a) => execFileSync("node", [path.join(root, "nas-backend/codes.mjs"), ...a], { env: { ...env, HGHUBX_CODES: path.join(data, "codes.json") }, encoding: "utf8" });
 const user = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(codesCli("add", "普通测试设备"))[1];
-const info = { port, server: `http://10.0.2.2:${port}`, adminCode: admin, userCode: user, films: [...FILMS.map((f) => f[1]), "长纪录片"], dir };
-fs.writeFileSync("/tmp/hg-test-server.json", JSON.stringify(info, null, 2));
+const info = { port, server: `http://10.0.2.2:${port}`, adminCode: admin, userCode: user, films: [...FILMS.map((f) => f[1]), ...(quick ? [] : ["长纪录片"])], dir };
+fs.writeFileSync(infoPath, JSON.stringify(info, null, 2));
 console.log(JSON.stringify(info, null, 2) + "\n测试服务器已就绪，Ctrl-C 结束。");

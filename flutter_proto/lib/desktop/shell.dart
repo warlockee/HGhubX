@@ -4,9 +4,11 @@
 // 全局快捷键：/ 搜索 · 1/2/3 首页/搜索/我的 · Esc 关掉最上面的页面 · Ctrl/Cmd+B 侧边栏
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../api.dart';
@@ -408,9 +410,17 @@ Future<void> deskInit() async {
   MediaKitVideoPlayer.registerWith();
   await windowManager.ensureInitialized();
   await loadRail();
-  const opts = WindowOptions(
-    size: Size(1200, 780),
-    minimumSize: Size(900, 620),
+  // 默认 1200×780；屏幕（去掉任务栏 / Dock）放不下时缩到能放下，免得标题栏跑到屏幕外面
+  var size = const Size(1200, 780), min = const Size(900, 620);
+  try {
+    final d = await screenRetriever.getPrimaryDisplay();
+    final v = d.visibleSize ?? d.size;
+    size = Size(math.min(size.width, v.width * 0.94), math.min(size.height, v.height * 0.94));
+    min = Size(math.min(min.width, size.width), math.min(min.height, size.height));
+  } catch (_) {}
+  final opts = WindowOptions(
+    size: size,
+    minimumSize: min,
     center: true,
     title: 'HGhubX',
     backgroundColor: Color(0xFF1A1A1A),

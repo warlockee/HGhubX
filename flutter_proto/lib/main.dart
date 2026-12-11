@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'crash.dart';
 import 'desktop/shell.dart';
+import 'desktop/smoke.dart';
 import 'desktop/theme.dart';
 import 'feed.dart';
 import 'home.dart';
@@ -29,6 +30,7 @@ Future<void> main() async {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
   await Store.i.load();
+  if (isDesktop) await smokeLogin();
   Api.onAuthLost = () => Store.i.signOut(notice: '这台设备的连接码已失效，请重新输入');
   if (!isDesktop) Native.orientation('portrait');
   runApp(const App());

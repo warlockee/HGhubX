@@ -76,6 +76,32 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("$PWD\smoke\windows.png")
           Get-ChildItem "$env:LOCALAPPDATA\Programs\HGhubX" | Select-Object -First 20 | Format-Table Name, Length
+      # 冒烟测试 2：起合成测试服务器（scripts/android/test-server.mjs），应用自动登录、放视频，过 3 秒写 play.txt
+      - name: 冒烟测试：放视频
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+          $info = "$PWD\smoke\server.json"
+          Start-Process node -ArgumentList "..\scripts\android\test-server.mjs","--port","18080","--quick","--info",$info -RedirectStandardOutput smoke\server.log -RedirectStandardError smoke\server.err
+          for ($i = 0; $i -lt 180 -and !(Test-Path $info); $i++) { Start-Sleep 1 }
+          if (!(Test-Path $info)) { Get-Content smoke\server.log, smoke\server.err; throw "测试服务器没起来" }
+          $code = (Get-Content $info | ConvertFrom-Json).userCode
+          Stop-Process -Name HGhubX -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          $env:HGHUBX_SMOKE_SERVER = "http://127.0.0.1:18080"
+          $env:HGHUBX_SMOKE_CODE = $code
+          $env:HGHUBX_SMOKE_OUT = "$PWD\smoke\play.txt"
+          Start-Process "$env:LOCALAPPDATA\Programs\HGhubX\HGhubX.exe"
+          for ($i = 0; $i -lt 90 -and !(Test-Path smoke\play.txt); $i++) { Start-Sleep 1 }
+          Start-Sleep 2
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\smoke\windows-play.png")
+          if (!(Test-Path smoke\play.txt)) { throw "视频没放起来" }
+          Get-Content smoke\play.txt
+          if (!(Select-String -Path smoke\play.txt -Pattern '^playing' -Quiet)) { throw "视频没放起来" }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -136,6 +162,23 @@ jobs:
           sleep 20
           pgrep -x HGhubX || { echo "应用没在运行（启动后退出了？）"; exit 1; }
           mkdir -p smoke && screencapture -x smoke/macos.png || true
+      - name: 冒烟测试：放视频
+        run: |
+          set -euo pipefail
+          command -v ffmpeg >/dev/null || brew install ffmpeg >/dev/null
+          node ../scripts/android/test-server.mjs --port 18080 --quick --info "$PWD/smoke/server.json" > smoke/server.log 2>&1 &
+          for i in $(seq 180); do [ -f smoke/server.json ] && break; sleep 1; done
+          [ -f smoke/server.json ] || { cat smoke/server.log; echo "测试服务器没起来"; exit 1; }
+          CODE=$(python3 -c 'import json;print(json.load(open("smoke/server.json"))["userCode"])')
+          pkill -x HGhubX || true
+          sleep 2
+          HGHUBX_SMOKE_SERVER=http://127.0.0.1:18080 HGHUBX_SMOKE_CODE="$CODE" HGHUBX_SMOKE_OUT="$PWD/smoke/play.txt" \
+            /Applications/HGhubX.app/Contents/MacOS/HGhubX > smoke/app.log 2>&1 &
+          for i in $(seq 90); do [ -s smoke/play.txt ] && break; sleep 1; done
+          sleep 2
+          screencapture -x smoke/macos-play.png || true
+          cat smoke/play.txt
+          grep -q '^playing' smoke/play.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
