@@ -41,11 +41,15 @@ class Native {
   static Future<void> legacyDone() async => android ? _ch.invokeMethod('legacyDone') : null;
 
   /// landscape / portrait / auto
-  static Future<void> orientation(String mode) async {
-    if (android) await _ch.invokeMethod('orientation', {'mode': mode});
-  }
+  static Future<void> orientation(String mode) => _quiet('orientation', {'mode': mode});
 
-  static Future<void> vibrate([int ms = 20]) async {
-    if (android) await _ch.invokeMethod('vibrate', {'ms': ms});
+  static Future<void> vibrate([int ms = 20]) => _quiet('vibrate', {'ms': ms});
+
+  /// 锦上添花的调用（震动、转屏）：失败了也不影响使用，别抛出去
+  static Future<void> _quiet(String method, Map args) async {
+    if (!android) return;
+    try {
+      await _ch.invokeMethod(method, args);
+    } catch (_) {}
   }
 }
