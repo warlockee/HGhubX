@@ -23,7 +23,9 @@ const FILMS = [
   ["音乐", "吉他独奏", 50, "0x97266d", "mp4"], ["音乐", "钢琴小品", 30, "0x2c5282", "mkv"],   // mkv 走 HLS 封装路径
   ["动画", "小猫学走路", 20, "0xd69e2e", "mp4"], ["动画", "会飞的纸飞机", 28, "0x319795", "mp4"],
 ];
-const font = ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"].find((f) => fs.existsSync(f));
+// 画面上写标题和计时要 drawtext 滤镜（Homebrew 的 ffmpeg 没带），没有就只出纯色画面
+const hasDrawtext = (() => { try { return execFileSync("ffmpeg", ["-hide_banner", "-filters"], { encoding: "utf8" }).includes(" drawtext "); } catch { return false; } })();
+const font = hasDrawtext && ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"].find((f) => fs.existsSync(f));
 if (quick) FILMS.splice(2);
 for (const [cate, title, secs, color, ext] of FILMS) {
   const d = path.join(media, cate); fs.mkdirSync(d, { recursive: true });
