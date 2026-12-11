@@ -1,18 +1,21 @@
-// 应用内更新：启动时查 get.infer.ing 上的清单，有新版就下载、校验 sha256、交给系统安装器。
-// 清单格式与现役应用的 latest.json 相同，但走单独的地址（包名不同，互不干扰）：
-//   https://get.infer.ing/flutter/latest.json → {"android": {version, versionCode, url, sha256, size, notes, minVersionCode}}
-// 发版脚本：scripts/android/release-flutter.mjs
+// 应用内更新：查 get.infer.ing/latest.json，有新版就下载、校验大小和 sha256、交给系统安装器。
+//   {"android": {version, versionCode, url, sha256, size, notes, minVersionCode}}
+// 自动检查：启动后 6 秒一次，之后最多每 6 小时一次；「以后再说」对这个版本 24 小时内不再提示；
+// 低于 minVersionCode 时强制更新（没有「以后再说」）。发版脚本：scripts/android/release.mjs
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
-const updateManifest = String.fromEnvironment('HG_UPDATE', defaultValue: 'https://get.infer.ing/flutter/latest.json');
-const _ch = MethodChannel('hghubx/update');
+import 'native.dart';
+
+const updateManifest = String.fromEnvironment('HG_UPDATE', defaultValue: 'https://get.infer.ing/latest.json');
+
+enum UpdateResult { upToDate, shown, skipped, failed }
 
 class Release {
   Release(this.version, this.versionCode, this.url, this.sha256, this.size, this.notes, this.minVersionCode);
@@ -35,28 +38,57 @@ class Release {
 }
 
 class Updater {
-  static bool _checked = false;
+  static DateTime? _lastAuto;
+  static bool _open = false;
 
-  /// 每次启动查一次；没网、清单坏了都静默跳过。
-  static Future<void> check(BuildContext context) async {
-    if (_checked || !Platform.isAndroid) return;
-    _checked = true;
+  /// 自动检查（manual=false）受冷却和「以后再说」限制；设置页的手动检查不受限制
+  static Future<UpdateResult> check(BuildContext context, {bool manual = false}) async {
+    if (!Platform.isAndroid || _open) return UpdateResult.skipped;
+    final now = DateTime.now();
+    if (!manual && _lastAuto != null && now.difference(_lastAuto!) < const Duration(hours: 6)) return UpdateResult.skipped;
+    if (!manual) _lastAuto = now;
     try {
-      final info = Map<String, dynamic>.from(await _ch.invokeMethod('getInfo'));
+      final info = await Native.info();
       final cur = (info['versionCode'] as num).toInt();
+      _cleanup(info['updateDir'] as String, cur);
       final m = Uri.parse(updateManifest);
-      final r = await http.get(m, headers: {'Cache-Control': 'no-cache'}).timeout(const Duration(seconds: 10));
-      if (r.statusCode != 200) return;
+      final r = await http.get(m.replace(queryParameters: {'_': '${now.millisecondsSinceEpoch}'}), headers: {'Cache-Control': 'no-cache'}).timeout(const Duration(seconds: 10));
+      if (r.statusCode != 200) return UpdateResult.failed;
       final rel = Release.parse(utf8.decode(r.bodyBytes), m);
-      if (rel == null || rel.versionCode <= cur || !context.mounted) return;
-      await showDialog(
+      if (rel == null || rel.versionCode <= cur) return UpdateResult.upToDate;
+      final forced = cur < rel.minVersionCode;
+      final p = await SharedPreferences.getInstance();
+      if (!manual && !forced && p.getInt('update_snoozed') == rel.versionCode &&
+          now.millisecondsSinceEpoch < (p.getInt('update_snoozed_until') ?? 0)) {
+        return UpdateResult.skipped;
+      }
+      if (!context.mounted) return UpdateResult.skipped;
+      _open = true;
+      final later = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => _UpdateDialog(rel: rel, dir: info['dir'] as String, forced: cur < rel.minVersionCode),
+        builder: (_) => _UpdateDialog(rel: rel, dir: info['updateDir'] as String, forced: forced),
       );
+      _open = false;
+      if (later == true) {
+        await p.setInt('update_snoozed', rel.versionCode);
+        await p.setInt('update_snoozed_until', now.add(const Duration(hours: 24)).millisecondsSinceEpoch);
+      }
+      return UpdateResult.shown;
     } catch (_) {
-      // 查更新失败不影响使用
+      _open = false;
+      return UpdateResult.failed;
     }
+  }
+
+  /// 已经装上的版本（及更旧的）的安装包没用了
+  static void _cleanup(String dir, int cur) {
+    try {
+      for (final e in Directory(dir).listSync()) {
+        final m = RegExp(r'-(\d+)\.apk(\.part)?$').firstMatch(e.path);
+        if (m != null && int.parse(m.group(1)!) <= cur) e.deleteSync();
+      }
+    } catch (_) {}
   }
 }
 
@@ -81,7 +113,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       err = null;
     });
     final rel = widget.rel;
-    final f = File('${widget.dir}/HGhubX-Flutter-${rel.versionCode}.apk');
+    final f = File('${widget.dir}/HGhubX-${rel.versionCode}.apk');
     final part = File('${f.path}.part');
     try {
       // 已经下好过就直接用（校验通过才算）
@@ -122,18 +154,35 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   }
 
   Future<void> install() async {
-    final info = Map<String, dynamic>.from(await _ch.invokeMethod('getInfo'));
+    final info = await Native.info();
     if (info['canInstall'] != true) {
+      _waitPermission();
       if (mounted) setState(() => err = '需要允许「安装未知应用」：点下面的按钮去打开，再回来点安装。');
       return;
     }
-    await _ch.invokeMethod('install', {'path': apk});
+    _permTimer?.cancel();
+    await Native.install(apk!);
+  }
+
+  /// 去设置里打开「安装未知应用」后，回来自动接着安装
+  Timer? _permTimer;
+  void _waitPermission() {
+    _permTimer?.cancel();
+    _permTimer = Timer.periodic(const Duration(milliseconds: 1500), (t) async {
+      final info = await Native.info();
+      if (info['canInstall'] == true && mounted) {
+        t.cancel();
+        setState(() => err = null);
+        await install();
+      }
+    });
   }
 
   static Future<String> _sha(File f) async => (await sha256.bind(f.openRead()).first).toString();
 
   @override
   void dispose() {
+    _permTimer?.cancel();
     client?.close();
     super.dispose();
   }
@@ -160,9 +209,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           ],
         ]),
         actions: [
-          if (!widget.forced) TextButton(onPressed: () => Navigator.pop(context), child: const Text('以后再说')),
+          if (!widget.forced) TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('以后再说')),
           if (err != null && err!.contains('安装未知应用'))
-            TextButton(onPressed: () => _ch.invokeMethod('openInstallSettings'), child: const Text('去设置')),
+            TextButton(onPressed: Native.openInstallSettings, child: const Text('去设置')),
           FilledButton(
             onPressed: busy ? null : (apk != null ? install : download),
             child: Text(apk != null ? '安装' : (err != null ? '重试' : '更新')),

@@ -14,7 +14,7 @@ plugins {
 }
 
 android {
-    namespace = "com.hghubx.hghubx_flutter"
+    namespace = "com.hghubx.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -24,8 +24,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.hghubx.hghubx_flutter"
+        // 与现役 Tauri 版同一个包名 + 同一套签名：能直接覆盖安装，登录状态由 legacyState 迁移
+        applicationId = "com.hghubx.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

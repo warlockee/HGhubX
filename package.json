@@ -42,6 +42,7 @@
     "test:release": "node scripts/test-release.mjs",
     "test:site": "node scripts/test-site.mjs",
     "release:android": "node scripts/android/release.mjs",
+    "release:android:tauri": "node scripts/android/release-tauri.mjs",
     "test:seek-snap": "node scripts/test-seek-snap.mjs"
   },
   "dependencies": {
