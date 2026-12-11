@@ -249,7 +249,7 @@ class _SubMenuState extends State<_SubMenu> {
           ];
         } else if (caps['asr'] != true) {
           body = [
-            Text('${caps['note'] ?? '服务器上没有装语音识别。'}', style: const TextStyle(color: Colors.white70)),
+            Text('这部视频还没有字幕，服务器也暂时不能自动生成。', style: const TextStyle(color: Colors.white70)),
             const SizedBox(height: 6),
             const Text('也可以把同名的 .srt 字幕文件（如「片名.zh.srt」）放在视频旁边，会自动加载。', style: TextStyle(color: Colors.white54, fontSize: 12)),
           ];

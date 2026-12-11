@@ -1,6 +1,9 @@
 // 首页：全屏竖滑信息流。
 // - 第一页打乱顺序；上次没看完的那部放最前面，停在续播位置的第一帧（不自动播）
-// - 播放顺序 =「已经看过的（含当前）」+ 待播队列 + 首页其余；队列变了当前这部不动
+// - 播放顺序 =「已经划到过的（含当前，只增不改）」+ 待播队列 + 首页其余没放过的。
+//   当前这部和它前面的位置永远不动（PageView 的位置就不会乱）；队列变了只重排后面。
+//   插队播放 = 放进队列最前 → 它就在当前后一格 → 翻一格过去；成为当前播放的一律出队。
+// - 播完：有下一部（队列优先）就自动接着放
 // - 每 60 秒（以及回到前台时）看一次片库版本：有新片 / 删片就提示并合进列表，不打断播放
 import 'dart:async';
 import 'dart:math' as math;
@@ -32,10 +35,11 @@ class HomeController {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final feed = FeedController();
-  /// 已经播到过的（含当前），按顺序
-  final seq = <Film>[];
-  /// 首页剩下的
+  /// 首页里还没放过的，按顺序
   final rest = <Film>[];
+  /// 当前这部在 shown 里的位置；shown[0..cur] 只增不改
+  int cur = 0;
+  String _qSig = '';
   List<Film> shown = const [];
   int page = 1, pages = 1;
   bool loading = false, started = false;
@@ -52,7 +56,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     widget.controller._play = playNow;
     WidgetsBinding.instance.addObserver(this);
-    Store.i.addListener(_recompose);
+    Store.i.addListener(_onStore);
     _first();
     _libTimer = Timer.periodic(const Duration(seconds: 60), (_) => _checkLibrary());
   }
@@ -60,7 +64,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    Store.i.removeListener(_recompose);
+    Store.i.removeListener(_onStore);
     _libTimer?.cancel();
     _retryTimer?.cancel();
     super.dispose();
@@ -101,13 +105,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         setState(() => err = '片库里还没有视频');
         return;
       }
-      seq
-        ..clear()
-        ..add(items.first);
       Store.i.dequeue(items.first.id);
       rest
         ..clear()
         ..addAll(items.skip(1));
+      shown = [items.first];
+      cur = 0;
       started = true;
       err = null;
       _recompose();
@@ -132,7 +135,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final p = await widget.api.videos(page + 1);
       page++;
       pages = p.pages;
-      final have = {for (final f in [...seq, ...rest]) f.id};
+      final have = {for (final f in [...shown, ...rest]) f.id};
       rest.addAll(p.items.where((f) => !have.contains(f.id)));
       _recompose();
     } catch (_) {
@@ -141,12 +144,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  /// 播放顺序 = seq + 队列 + rest（去重）
+  /// 只有队列真变了才重排（Store 每 5 秒存一次历史，别跟着重排）
+  void _onStore() {
+    final sig = Store.i.queue.map((f) => f.id).join(',');
+    if (sig == _qSig) return;
+    _qSig = sig;
+    _recompose();
+  }
+
+  /// shown = shown[0..cur]（不动）+ 队列 + rest（去掉当前这部，去重）
   void _recompose() {
     if (!started || !mounted) return;
-    final seen = <int>{};
-    final out = <Film>[];
-    for (final f in [...seq, ...Store.i.queue, ...rest]) {
+    final head = shown.sublist(0, math.min(cur + 1, shown.length));
+    final seen = <int>{if (head.isNotEmpty) head.last.id};
+    final out = [...head];
+    for (final f in [...Store.i.queue, ...rest]) {
       if (seen.add(f.id)) out.add(f);
     }
     if (out.length == shown.length && [for (var i = 0; i < out.length; i++) out[i].id == shown[i].id].every((x) => x)) return;
@@ -154,41 +166,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _onIndex(int i, Film f) {
-    // 正在放的不再算「待播」（不管是划到的、点的还是自动接上的）
+    cur = i;
+    rest.removeWhere((r) => r.id == f.id);
+    // 正在放的不再算「待播」（不管是划到的、点的还是自动接上的）；出队会触发 _onStore 重排后面
     if (Store.i.inQueue(f.id)) Store.i.dequeue(f.id);
-    if (i >= seq.length) {
-      // 往前走：把走过的都并进 seq，队列里的出队
-      for (final x in shown.sublist(seq.length, i + 1)) {
-        seq.add(x);
-        rest.removeWhere((r) => r.id == x.id);
-        if (Store.i.inQueue(x.id)) Store.i.dequeue(x.id);
-      }
-      _recompose();
-    }
+  }
+
+  /// 等这一帧把新列表交给 FeedView 之后再翻页
+  void _after(VoidCallback f) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => f());
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   bool _onEnded(int i) {
-    final cur = i < shown.length ? shown[i].id : null;
-    if (cur != null && Store.i.inQueue(cur)) Store.i.dequeue(cur);
-    final q = Store.i.queue;
-    if (q.isEmpty) return false;
-    final next = q.first;
-    toast('接着播放待播：${next.title}');
-    playNow(next, animate: true);
+    if (i != cur) return false;
+    final id = shown[i].id;
+    if (Store.i.inQueue(id)) Store.i.dequeue(id);
+    _recompose();
+    if (i + 1 >= shown.length) return false;
+    final next = shown[i + 1];
+    if (Store.i.inQueue(next.id)) toast('接着播放待播：${next.title}');
+    _after(() => feed.jumpToIndex(i + 1, animate: true));
     return true;
   }
 
-  /// 马上放这部：挪到当前这部后面一格再跳过去（播过的也一样，不会跳回老位置）
-  void playNow(Film f, {bool animate = false}) {
+  /// 马上放这部：放进队列最前（于是排在当前后一格），翻一格过去
+  void playNow(Film f) {
     if (!started) return;
-    final idx = seq.indexWhere((x) => x.id == f.id);
-    if (idx >= 0) {
-      // 已经播过：从 seq 里挪到最后（即当前之后），再跳过去
-      seq.removeAt(idx);
+    if (cur < shown.length && shown[cur].id == f.id) {
+      Store.i.dequeue(f.id);
+      _after(() => feed.jumpToIndex(cur));
+      return;
     }
     Store.i.enqueue(f, next: true);
     _recompose();
-    WidgetsBinding.instance.addPostFrameCallback((_) => feed.jumpTo(f.id, animate: animate));
+    final target = cur + 1;
+    _after(() => feed.jumpToIndex(target));
   }
 
   Future<void> _checkLibrary() async {
@@ -204,16 +217,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (v == _libVersion) return;
       _libVersion = v;
       final ids = (await widget.api.libraryIds()).toSet();
-      final before = seq.length + rest.length;
-      final cur = seq.isNotEmpty ? seq.last.id : null;
       rest.removeWhere((f) => !ids.contains(f.id));
-      seq.removeWhere((f) => f.id != cur && !ids.contains(f.id));
       final p = await widget.api.videos(1);
-      final have = {for (final f in [...seq, ...rest]) f.id};
+      final have = {for (final f in [...shown, ...rest]) f.id};
       final fresh = p.items.where((f) => !have.contains(f.id)).toList();
       rest.addAll(fresh);
       final total = (s['count'] as num?)?.toInt() ?? ids.length;
-      final d = seq.length + rest.length - before;
+      final d = fresh.length;
       toast('片库已更新 · 共 $total 个视频${d > 0 ? '（+$d）' : ''}');
       _recompose();
     } on ApiError catch (e) {

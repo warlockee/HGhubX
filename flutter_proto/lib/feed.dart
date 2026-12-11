@@ -217,8 +217,11 @@ class Slot extends ChangeNotifier {
 
 class FeedController {
   void Function(int id, {bool animate})? _jump;
-  /// 跳到这部（在列表里时）；返回是否找到
+  void Function(int index, {bool animate})? _jumpIndex;
+  /// 跳到这部（在列表里时，取第一次出现的位置）
   void jumpTo(int id, {bool animate = false}) => _jump?.call(id, animate: animate);
+  /// 跳到第 index 格
+  void jumpToIndex(int index, {bool animate = false}) => _jumpIndex?.call(index, animate: animate);
 }
 
 class FeedView extends StatefulWidget {
@@ -285,6 +288,7 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controller?._jump = _jumpTo;
+    widget.controller?._jumpIndex = _jumpToIndex;
     Store.i.addListener(_onStore);
     _physSub = Native.physical.listen(_onPhysical);
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
@@ -294,6 +298,7 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
   void didUpdateWidget(FeedView old) {
     super.didUpdateWidget(old);
     widget.controller?._jump = _jumpTo;
+    widget.controller?._jumpIndex = _jumpToIndex;
     // 列表变了（队列插队、片库更新）：按 id 保住当前这部的位置
     final cur = old.films.length > index ? old.films[index].id : null;
     if (cur != null && (index >= widget.films.length || widget.films[index].id != cur)) {
@@ -314,10 +319,11 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
   }
 
   int _navGen = 0;
-  void _jumpTo(int id, {bool animate = false}) {
+  void _jumpTo(int id, {bool animate = false}) => _jumpToIndex(widget.films.indexWhere((f) => f.id == id), animate: animate);
+
+  void _jumpToIndex(int i, {bool animate = false}) {
     _navGen++;
-    final i = widget.films.indexWhere((f) => f.id == id);
-    if (i < 0 || !pages.hasClients) return;
+    if (i < 0 || i >= widget.films.length || !pages.hasClients) return;
     final at = pages.page?.round();
     if (at == i) {
       // 屏幕已经停在这一格（列表刚变过时可能这样）：PageView 不会再报翻页，手动切过去
@@ -334,7 +340,8 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
       slot?.play();
       return;
     }
-    animate ? pages.animateToPage(i, duration: const Duration(milliseconds: 320), curve: Curves.easeOut) : pages.jumpToPage(i);
+    // 只有相邻一格才做动画：跨很多格的动画会一路触发中间每一页
+    animate && at != null && (i - at).abs() == 1 ? pages.animateToPage(i, duration: const Duration(milliseconds: 320), curve: Curves.easeOut) : pages.jumpToPage(i);
   }
 
   @override

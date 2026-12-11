@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'api.dart';
 
@@ -34,7 +35,7 @@ Timer? _toastTimer;
 void toast(String msg, {Duration d = const Duration(milliseconds: 1800)}) {
   final ov = navKey.currentState?.overlay;
   if (ov == null) return;
-  _toast?.remove();
+  if (_toast?.mounted == true) _toast!.remove();
   _toastTimer?.cancel();
   final e = OverlayEntry(
     builder: (ctx) => Positioned(
@@ -58,13 +59,21 @@ void toast(String msg, {Duration d = const Duration(milliseconds: 1800)}) {
     ),
   );
   _toast = e;
-  ov.insert(e);
+  // 先定好消失的时间，再插入：就算插入出错，也不会留下一条永远不消失的提示
   _toastTimer = Timer(d, () {
     if (_toast == e) {
-      e.remove();
+      if (e.mounted) e.remove();
       _toast = null;
     }
   });
+  // 在构建/布局过程中被调用时（比如播放器回调里）推迟到这一帧之后再插
+  if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (_toast == e && !e.mounted) ov.insert(e);
+    });
+  } else {
+    ov.insert(e);
+  }
 }
 
 /// 封面：解码到显示宽度（省内存）；失败显示深色底
