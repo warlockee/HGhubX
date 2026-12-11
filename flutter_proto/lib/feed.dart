@@ -46,6 +46,9 @@ class Slot extends ChangeNotifier {
   DateTime _lastSave = DateTime(0);
   Duration _lastPos = Duration.zero;
   DateTime _stuckSince = DateTime.now();
+  /// 最近一次拖动的目标（还没真正播起来）；断网重试时从这里接着放，而不是退回老位置
+  double? _lastSeek;
+  double? _resumeAt;
 
   double get duration {
     final d = ctl?.value.duration.inMilliseconds ?? 0;
@@ -73,7 +76,7 @@ class Slot extends ChangeNotifier {
       await c.setVolume(Store.i.muted ? 0 : 1);
       // 续播：显式指定的起点优先，否则看观看历史（快看完的——剩不到 10%，至少 5 秒、至多 1 分钟——从头放）
       final h = Store.i.histOf(film.id);
-      final t = startTime ?? (h != null && h.ep == ep ? h.t : 0);
+      final t = _resumeAt ?? startTime ?? (h != null && h.ep == ep ? h.t : 0);
       final tail = duration > 0 ? math.max(5.0, math.min(duration * 0.1, 60.0)) : 0.0;
       final from = t > 1 && (duration <= 0 || t < duration - tail) ? t : 0.0;
       if (from > 0) await c.seekTo(Duration(milliseconds: (from * 1000).round()));
@@ -105,6 +108,7 @@ class Slot extends ChangeNotifier {
     if (_disposed) return;
     _retryTimer?.cancel();
     final old = ctl;
+    if (ready) _resumeAt = _lastSeek ?? position;
     ctl = null;
     ready = false;
     error = null;
@@ -119,6 +123,7 @@ class Slot extends ChangeNotifier {
     if (c == null) return;
     final v = c.value;
     if (v.hasError && error == null) {
+      _resumeAt = _lastSeek ?? (position > 0 ? position : _resumeAt);
       error = '视频暂时无法加载';
       ready = false;
       notifyListeners();
@@ -126,6 +131,7 @@ class Slot extends ChangeNotifier {
       return;
     }
     final now = DateTime.now();
+    if (v.isPlaying && !v.isBuffering && _lastSeek != null && (position - _lastSeek!).abs() < 3) _lastSeek = null;
     if (v.isPlaying && now.difference(_lastSave).inSeconds >= 5) {
       _lastSave = now;
       Store.i.addHistory(film.id, ep, position, duration);
@@ -191,6 +197,7 @@ class Slot extends ChangeNotifier {
     if (c == null || !ready) return;
     final d = duration;
     final t = s.clamp(0.0, d > 0 ? d : s).toDouble();
+    _lastSeek = t;
     final replay = ended && t < d - 1;
     if (replay) ended = false;
     await c.seekTo(Duration(milliseconds: (t * 1000).round()));
