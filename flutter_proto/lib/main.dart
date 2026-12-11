@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'crash.dart';
+import 'desktop/shell.dart';
+import 'desktop/theme.dart';
 import 'feed.dart';
 import 'home.dart';
 import 'native.dart';
@@ -21,10 +23,14 @@ import 'update.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  if (isDesktop) {
+    await deskInit();
+  } else {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
   await Store.i.load();
   Api.onAuthLost = () => Store.i.signOut(notice: '这台设备的连接码已失效，请重新输入');
-  Native.orientation('portrait');
+  if (!isDesktop) Native.orientation('portrait');
   runApp(const App());
 }
 
@@ -32,15 +38,15 @@ class App extends StatelessWidget {
   const App({super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Store.i,
-        builder: (_, __) => MaterialApp(
-          title: 'HGhubX',
-          navigatorKey: navKey,
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(Store.i.dark),
-          home: const Gate(),
-        ),
-      );
+    listenable: Store.i,
+    builder: (_, __) => MaterialApp(
+      title: 'HGhubX',
+      navigatorKey: navKey,
+      debugShowCheckedModeBanner: false,
+      theme: isDesktop ? buildDeskTheme(Store.i.dark) : buildTheme(Store.i.dark),
+      home: const Gate(),
+    ),
+  );
 }
 
 /// 有会话就进主界面，没有就输码
@@ -48,12 +54,24 @@ class Gate extends StatelessWidget {
   const Gate({super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Store.i,
-        builder: (_, __) {
-          final api = Store.i.api;
-          return api == null ? const LoginPage() : Shell(key: ValueKey(api.token), api: api);
-        },
-      );
+    listenable: Store.i,
+    builder: (_, __) {
+      final api = Store.i.api;
+      if (isDesktop) {
+        return api == null
+            ? Scaffold(
+                body: Column(
+                  children: const [
+                    DeskTitleBar(),
+                    Expanded(child: LoginPage()),
+                  ],
+                ),
+              )
+            : DeskShell(key: ValueKey(api.token), api: api);
+      }
+      return api == null ? const LoginPage() : Shell(key: ValueKey(api.token), api: api);
+    },
+  );
 }
 
 /* ───────────── 输入连接码 ───────────── */
@@ -126,11 +144,15 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 const Text('HGhubX', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 Text('输入这台设备的连接码。连接码由管理员在「我的 → 设备管理」里生成。', style: TextStyle(color: Theme.of(context).hintColor, height: 1.5)),
@@ -147,7 +169,10 @@ class _LoginPageState extends State<LoginPage> {
                   inputFormatters: [
                     TextInputFormatter.withFunction((o, n) {
                       final t = _fmt(normalize(n.text));
-                      return TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+                      return TextEditingValue(
+                        text: t,
+                        selection: TextSelection.collapsed(offset: t.length),
+                      );
                     }),
                   ],
                   onChanged: (_) {
@@ -169,11 +194,13 @@ class _LoginPageState extends State<LoginPage> {
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                   child: Text(busy ? '连接中…' : '连接'),
                 ),
-              ]),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /* ───────────── 主界面：三个标签 ───────────── */
@@ -264,23 +291,29 @@ class _ShellState extends State<Shell> {
         builder: (context, full, _) => Scaffold(
           backgroundColor: Colors.black,
           resizeToAvoidBottomInset: false,
-          body: Stack(fit: StackFit.expand, children: [
-            ValueListenableBuilder<int>(
-              valueListenable: pageDepth,
-              builder: (_, depth, __) => IndexedStack(index: tab, children: [
-                HomePage(api: widget.api, active: tab == 0 && depth == 0, bottomInset: barH, onSearch: _goSearch, controller: home),
-                SearchPage(api: widget.api, focus: searchFocus),
-                ProfilePage(api: widget.api, onSignOut: _signOut),
-              ]),
-            ),
-            if (!full)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: _TabBar(tab: tab, onTab: (t) => setState(() => tab = t), height: barH, overVideo: tab == 0),
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              ValueListenableBuilder<int>(
+                valueListenable: pageDepth,
+                builder: (_, depth, __) => IndexedStack(
+                  index: tab,
+                  children: [
+                    HomePage(api: widget.api, active: tab == 0 && depth == 0, bottomInset: barH, onSearch: _goSearch, controller: home),
+                    SearchPage(api: widget.api, focus: searchFocus),
+                    ProfilePage(api: widget.api, onSignOut: _signOut),
+                  ],
+                ),
               ),
-          ]),
+              if (!full)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _TabBar(tab: tab, onTab: (t) => setState(() => tab = t), height: barH, overVideo: tab == 0),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -306,25 +339,39 @@ class _TabBar extends StatelessWidget {
       (Icons.person_outline_rounded, Icons.person_rounded, '我的'),
     ];
     return DecoratedBox(
-      decoration: BoxDecoration(color: bg, border: Border(top: BorderSide(color: overVideo ? Colors.white12 : cs.outlineVariant, width: 0.5))),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(top: BorderSide(color: overVideo ? Colors.white12 : cs.outlineVariant, width: 0.5)),
+      ),
       child: SafeArea(
         top: false,
         child: SizedBox(
           height: height,
-          child: Row(children: [
-            for (var i = 0; i < items.length; i++)
-              Expanded(
-                child: InkWell(
-                  onTap: () => onTab(i),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(tab == i ? items[i].$2 : items[i].$1, color: tab == i ? fg : fg.withValues(alpha: 0.6)),
-                    const SizedBox(height: 2),
-                    Text(items[i].$3,
-                        style: TextStyle(fontSize: 11, color: tab == i ? fg : fg.withValues(alpha: 0.6), fontWeight: tab == i ? FontWeight.w600 : FontWeight.normal)),
-                  ]),
+          child: Row(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => onTab(i),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(tab == i ? items[i].$2 : items[i].$1, color: tab == i ? fg : fg.withValues(alpha: 0.6)),
+                        const SizedBox(height: 2),
+                        Text(
+                          items[i].$3,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: tab == i ? fg : fg.withValues(alpha: 0.6),
+                            fontWeight: tab == i ? FontWeight.w600 : FontWeight.normal,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-          ]),
+            ],
+          ),
         ),
       ),
     );

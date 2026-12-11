@@ -1,0 +1,106 @@
+name: Desktop (Flutter)
+
+# 桌面版（Flutter，flutter_proto/）出包：Windows 安装程序 + macOS（.app 的 zip 和 dmg）。
+# 只手动触发，由 scripts/desktop/release.mjs 调用（它负责改版本号、提交、等这里跑完、下载产物、传到 get.infer.ing）。
+# 不发 GitHub Release，产物只作为 artifact 留 7 天。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号（必须和 flutter_proto/pubspec.yaml 里的一致，如 1.5.0）"
+        type: string
+        required: true
+      platforms:
+        description: "构建哪些平台"
+        type: choice
+        default: both
+        options: [both, windows, macos]
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.50.3"
+
+jobs:
+  windows:
+    if: ${{ inputs.platforms != 'macos' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: flutter_proto
+    steps:
+      - uses: actions/checkout@v7
+      - name: 核对版本号
+        run: |
+          V=$(sed -n 's/^version: *\([0-9.]*\)+.*/\1/p' pubspec.yaml)
+          echo "pubspec: $V  输入: ${{ inputs.version }}"
+          test "$V" = "${{ inputs.version }}"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Inno Setup（6.5 以上，中文语言文件要求）
+        run: choco upgrade innosetup -y --no-progress
+      - name: 打安装包
+        run: |
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" -Q "-DAppVersion=${{ inputs.version }}" "-DSrcDir=$(cygpath -w "$PWD/build/windows/x64/runner/Release")" "-O$(cygpath -w "$PWD/dist")" windows/installer.iss
+          ls -la dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: flutter_proto/dist/HGhubX-${{ inputs.version }}-setup.exe
+          retention-days: 7
+          if-no-files-found: error
+
+  macos:
+    if: ${{ inputs.platforms != 'windows' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: flutter_proto
+    steps:
+      - uses: actions/checkout@v7
+      - name: 核对版本号
+        run: |
+          V=$(sed -n 's/^version: *\([0-9.]*\)+.*/\1/p' pubspec.yaml)
+          echo "pubspec: $V  输入: ${{ inputs.version }}"
+          test "$V" = "${{ inputs.version }}"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release
+      - name: 签名（临时签名，没有开发者证书）+ 打包 zip 和 dmg
+        run: |
+          set -euo pipefail
+          V="${{ inputs.version }}"
+          APP=build/macos/Build/Products/Release/HGhubX.app
+          lipo -info "$APP/Contents/MacOS/HGhubX"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          mkdir -p dist
+          # zip：应用内更新用（ditto 保留符号链接和扩展属性）
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/HGhubX-$V-macos.zip"
+          # dmg：第一次安装用（拖到「应用程序」）
+          rm -rf dmgroot && mkdir dmgroot && ditto "$APP" dmgroot/HGhubX.app && ln -s /Applications dmgroot/Applications
+          hdiutil create -volname "HGhubX $V" -srcfolder dmgroot -ov -format UDZO "dist/HGhubX-$V.dmg"
+          ls -la dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: |
+            flutter_proto/dist/HGhubX-${{ inputs.version }}-macos.zip
+            flutter_proto/dist/HGhubX-${{ inputs.version }}.dmg
+          retention-days: 7
+          if-no-files-found: error

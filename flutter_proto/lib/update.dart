@@ -23,9 +23,9 @@ class Release {
   final int versionCode, size, minVersionCode;
 
   /// 解析清单；字段不对或下载地址不在清单同一站点（https）下，一律当作没有更新。
-  static Release? parse(String body, Uri manifest) {
+  static Release? parse(String body, Uri manifest, {String key = 'android'}) {
     final j = jsonDecode(body);
-    final a = j is Map ? j['android'] : null;
+    final a = j is Map ? j[key] : null;
     if (a is! Map) return null;
     final code = a['versionCode'], size = a['size'], sha = a['sha256'], url = a['url'], ver = a['version'];
     if (code is! int || size is! int || sha is! String || url is! String || ver is! String) return null;

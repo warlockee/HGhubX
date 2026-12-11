@@ -10,11 +10,13 @@ import 'store.dart';
 import 'ui.dart';
 
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key, required this.api, required this.currentId, required this.onPlay, this.initialTab = 0});
+  const LibraryPage({super.key, required this.api, required this.currentId, required this.onPlay, this.initialTab = 0, this.onClose});
   final Api api;
   final int? currentId;
   final void Function(Film f) onPlay;
   final int initialTab;
+  /// 桌面版：嵌在首页右侧当抽屉用（不是单独一页）；点 × 调这个
+  final VoidCallback? onClose;
   @override
   State<LibraryPage> createState() => _LibraryPageState();
 }
@@ -86,7 +88,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void play(Film f) {
-    Navigator.pop(context);
+    if (widget.onClose == null) Navigator.pop(context);
     widget.onPlay(f);
   }
 
@@ -96,8 +98,14 @@ class _LibraryPageState extends State<LibraryPage> {
       length: 2,
       initialIndex: widget.initialTab,
       child: Scaffold(
+        backgroundColor: widget.onClose == null ? null : Colors.transparent,
         appBar: AppBar(
           title: const Text('片库'),
+          automaticallyImplyLeading: widget.onClose == null,
+          backgroundColor: widget.onClose == null ? null : Colors.transparent,
+          actions: [
+            if (widget.onClose != null) IconButton(tooltip: '收起（Q）', onPressed: widget.onClose, icon: const Icon(Icons.close_rounded)),
+          ],
           bottom: TabBar(tabs: [
             const Tab(text: '片库'),
             ListenableBuilder(listenable: Store.i, builder: (_, __) => Tab(text: '队列 ${Store.i.queue.isEmpty ? '' : Store.i.queue.length}')),

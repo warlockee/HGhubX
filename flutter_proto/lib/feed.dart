@@ -12,6 +12,8 @@ import 'package:video_player/video_player.dart';
 
 import 'api.dart';
 import 'native.dart';
+import 'desktop/player.dart';
+import 'desktop/theme.dart';
 import 'store.dart';
 import 'subtitles.dart';
 import 'ui.dart';
@@ -73,7 +75,7 @@ class Slot extends ChangeNotifier {
         c.dispose();
         return;
       }
-      await c.setVolume(Store.i.muted ? 0 : 1);
+      await c.setVolume(Store.i.playVolume);
       // 续播：显式指定的起点优先，否则看观看历史（快看完的——剩不到 10%，至少 5 秒、至多 1 分钟——从头放）
       final h = Store.i.histOf(film.id);
       final t = _resumeAt ?? startTime ?? (h != null && h.ep == ep ? h.t : 0);
@@ -90,6 +92,7 @@ class Slot extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (_disposed) return;
+      debugPrint('play ${film.id} failed: $e');
       error = e is ApiError ? e.msg : '视频暂时无法加载';
       notifyListeners();
       _scheduleRetry();
@@ -122,7 +125,10 @@ class Slot extends ChangeNotifier {
     final c = ctl;
     if (c == null) return;
     final v = c.value;
-    if (v.hasError && error == null) {
+    // 桌面（mpv）：没有声音输出设备（蓝牙耳机断开等）只是没声音，画面照放，不算失败
+    final fatal = v.hasError && !(v.errorDescription ?? '').contains('audio device');
+    if (fatal && error == null) {
+      debugPrint('player ${film.id} error: ${v.errorDescription}');
       _resumeAt = _lastSeek ?? (position > 0 ? position : _resumeAt);
       error = '视频暂时无法加载';
       ready = false;
@@ -206,7 +212,7 @@ class Slot extends ChangeNotifier {
     notifyListeners();
   }
 
-  void syncVolume() => ctl?.setVolume(Store.i.muted ? 0 : 1);
+  void syncVolume() => ctl?.setVolume(Store.i.playVolume);
 
   @override
   void dispose() {
@@ -229,6 +235,11 @@ class FeedController {
   void jumpTo(int id, {bool animate = false}) => _jump?.call(id, animate: animate);
   /// 跳到第 index 格
   void jumpToIndex(int index, {bool animate = false}) => _jumpIndex?.call(index, animate: animate);
+  /// 桌面版播放器（desktop/player.dart）挂接用
+  void attach({required void Function(int id, {bool animate}) jump, required void Function(int index, {bool animate}) jumpIndex}) {
+    _jump = jump;
+    _jumpIndex = jumpIndex;
+  }
 }
 
 class FeedView extends StatefulWidget {
@@ -268,8 +279,9 @@ class FeedView extends StatefulWidget {
   final bool autoNext;
   final VoidCallback? onSearch;
 
+  /// 桌面上换成桌面版播放器（同样的参数和回调，外面的首页 / 播放页逻辑不用变）
   @override
-  State<FeedView> createState() => _FeedViewState();
+  State<FeedView> createState() => isDesktop ? DeskFeedState() : _FeedViewState();
 }
 
 class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
@@ -1187,6 +1199,7 @@ class _ErrorCard extends StatelessWidget {
 
 Future<void> showDetails(BuildContext context, Api api, Film f) => showModalBottomSheet(
       context: context,
+      constraints: isDesktop ? const BoxConstraints(maxWidth: 640) : null,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF1C1C1E),
       builder: (_) => DraggableScrollableSheet(

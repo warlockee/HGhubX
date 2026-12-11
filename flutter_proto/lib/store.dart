@@ -1,6 +1,7 @@
 // 本地状态：登录、收藏、观看历史、搜索历史、待播队列、设置。存在 SharedPreferences（一个 JSON），改动后合并写入。
 // 第一次启动时从旧版（Tauri）迁移：session.json / source.json（登录）+ WebView localStorage（其余全部）。
 import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -48,11 +49,16 @@ class Store extends ChangeNotifier {
 
   // 设置
   bool muted = true;
+  /// 音量（桌面版有音量条；安卓一直是 1）
+  double volume = 0.7;
   bool muteOnStartup = true;
   SubMode subMode = SubMode.zh;
   bool dark = true;
 
   Api? get api => token == null ? null : Api(server, token);
+
+  /// 播放器实际音量
+  double get playVolume => muted ? 0 : (Platform.isAndroid ? 1 : volume);
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -86,6 +92,7 @@ class Store extends ChangeNotifier {
         if (q is Map && q['id'] is num) _queueItem(q)
     ];
     muted = j['muted'] != false;
+    volume = ((j['volume'] as num?)?.toDouble() ?? 0.7).clamp(0.0, 1.0);
     muteOnStartup = j['muteOnStartup'] != false;
     subMode = SubMode.values.firstWhere((m) => m.name == j['subMode'], orElse: () => SubMode.zh);
   }
@@ -114,6 +121,7 @@ class Store extends ChangeNotifier {
         'searchHist': searchHist,
         'queue': [for (final q in queue) q.toJson()],
         'muted': muted,
+        'volume': volume,
         'muteOnStartup': muteOnStartup,
         'subMode': subMode.name,
         'dark': dark,
@@ -248,6 +256,12 @@ class Store extends ChangeNotifier {
   /* ── 设置 ── */
   void setMuted(bool v) {
     muted = v;
+    changed();
+  }
+
+  void setVolume(double v) {
+    volume = v.clamp(0.0, 1.0);
+    muted = volume <= 0.001;
     changed();
   }
 

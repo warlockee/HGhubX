@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'desktop/theme.dart';
 import 'store.dart';
 import 'ui.dart';
 
@@ -173,6 +174,7 @@ class SubtitleText extends StatelessWidget {
 /// 字幕菜单（底部弹出）：已生成 → 选显示模式 / 重新生成 / 删除；生成中 → 进度、取消；没有 → 选语言、生成
 Future<void> showSubtitleMenu(BuildContext context, Subs subs) => showModalBottomSheet(
       context: context,
+      constraints: isDesktop ? const BoxConstraints(maxWidth: 520) : null,
       backgroundColor: const Color(0xFF1C1C1E),
       isScrollControlled: true,
       builder: (_) => Theme(data: darkTheme, child: _SubMenu(subs: subs)),

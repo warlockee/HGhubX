@@ -7,6 +7,8 @@ import 'package:flutter/scheduler.dart';
 import 'api.dart';
 
 final navKey = GlobalKey<NavigatorState>();
+/// 桌面版：叠加的页面放在主区域里的子导航（标题栏和侧边栏不被盖住）
+GlobalKey<NavigatorState>? pageNavKey;
 
 ThemeData buildTheme(bool dark) => ThemeData(
       brightness: dark ? Brightness.dark : Brightness.light,
@@ -23,7 +25,7 @@ final pageDepth = ValueNotifier<int>(0);
 Future<T?> pushPage<T>(Widget page) async {
   pageDepth.value++;
   try {
-    return await navKey.currentState!.push<T>(MaterialPageRoute(builder: (_) => page));
+    return await (pageNavKey ?? navKey).currentState!.push<T>(MaterialPageRoute(builder: (_) => page));
   } finally {
     pageDepth.value--;
   }

@@ -7,10 +7,14 @@
 // - 每 60 秒（以及回到前台时）看一次片库版本：有新片 / 删片就提示并合进列表，不打断播放
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'desktop/state.dart';
+import 'desktop/theme.dart';
 import 'feed.dart';
 import 'library.dart';
 import 'store.dart';
@@ -59,6 +63,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Store.i.addListener(_onStore);
     _first();
     _libTimer = Timer.periodic(const Duration(seconds: 60), (_) => _checkLibrary());
+    if (isDesktop) addKeyHandler(_deskKey);
   }
 
   @override
@@ -67,6 +72,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Store.i.removeListener(_onStore);
     _libTimer?.cancel();
     _retryTimer?.cancel();
+    removeKeyHandler(_deskKey);
     super.dispose();
   }
 
@@ -257,6 +263,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
     }
     final pad = MediaQuery.paddingOf(context);
+    if (isDesktop) return _desk(context);
     return FeedView(
       api: widget.api,
       films: shown,
@@ -292,4 +299,86 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
   }
+
+  /* ── 桌面：右侧片库抽屉（380px，默认打开；窗口够宽时把画面挤到左边，不够宽就盖在上面）── */
+  bool _deskKey(KeyEvent e) {
+    if (!widget.active || typing || ctrlOrCmd || e.logicalKey != LogicalKeyboardKey.keyQ || e is KeyRepeatEvent) return false;
+    setDrawer(!deskDrawer.value);
+    return true;
+  }
+
+  Widget _desk(BuildContext context) => AnimatedBuilder(
+        animation: Listenable.merge([deskDrawer, deskTheater, deskFull]),
+        builder: (context, _) => LayoutBuilder(builder: (context, box) {
+          final open = deskDrawer.value && !deskTheater.value && !deskFull.value;
+          final push = box.maxWidth > 640;
+          final curId = cur < shown.length ? shown[cur].id : null;
+          final feedView = FeedView(
+            api: widget.api,
+            films: shown,
+            active: widget.active,
+            controller: feed,
+            startPaused: startPaused,
+            startTime: startTime,
+            onIndex: _onIndex,
+            onNeedMore: _more,
+            onEnded: _onEnded,
+            onSearch: widget.onSearch,
+            header: (ctx, i) => open
+                ? const SizedBox.shrink()
+                : Positioned(
+                    top: 12,
+                    right: 14,
+                    child: Material(
+                      color: Colors.black45,
+                      shape: const StadiumBorder(side: BorderSide(color: Colors.white24)),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => setDrawer(true),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          child: ListenableBuilder(
+                            listenable: Store.i,
+                            builder: (_, __) => Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.video_library_outlined, size: 16, color: Colors.white),
+                              const SizedBox(width: 6),
+                              Text(Store.i.queue.isEmpty ? '片库' : '片库 · 待播 ${Store.i.queue.length}', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          );
+          final drawer = ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: ColoredBox(
+                color: Theme.of(context).colorScheme.surface.withValues(alpha: push ? 1 : 0.86),
+                child: LibraryPage(api: widget.api, currentId: curId, onPlay: playNow, onClose: () => setDrawer(false)),
+              ),
+            ),
+          );
+          return Stack(children: [
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              left: 0,
+              top: 0,
+              bottom: 0,
+              right: open && push ? 380 : 0,
+              child: feedView,
+            ),
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              top: 0,
+              bottom: 0,
+              width: 380,
+              right: open ? 0 : -380,
+              child: drawer,
+            ),
+          ]);
+        }),
+      );
 }

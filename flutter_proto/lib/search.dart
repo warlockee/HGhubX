@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'desktop/theme.dart';
 import 'feed.dart';
 import 'store.dart';
 import 'ui.dart';
@@ -191,7 +192,9 @@ class _SearchPageState extends State<SearchPage> {
       },
       child: GridView.builder(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 10, childAspectRatio: 0.98),
+        gridDelegate: isDesktop
+            ? const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 260, mainAxisSpacing: 14, crossAxisSpacing: 12, childAspectRatio: 0.98)
+            : const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 10, childAspectRatio: 0.98),
         itemCount: results.length,
         itemBuilder: (_, i) => FilmTile(
           film: results[i],

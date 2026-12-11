@@ -3,6 +3,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import 'desktop/legacy.dart';
 
 const _ch = MethodChannel('hghubx/native');
 
@@ -25,8 +28,17 @@ class Native {
     });
   }
 
-  static Future<Map<String, dynamic>> info() async =>
-      android ? Map<String, dynamic>.from(await _ch.invokeMethod('getInfo')) : <String, dynamic>{'versionCode': 0, 'versionName': 'dev'};
+  static Future<Map<String, dynamic>> info() async {
+    if (android) return Map<String, dynamic>.from(await _ch.invokeMethod('getInfo'));
+    final p = await PackageInfo.fromPlatform();
+    return {
+      'versionCode': int.tryParse(p.buildNumber) ?? 0,
+      'versionName': p.version,
+      'model': Platform.operatingSystemVersion,
+      'sdk': 0,
+      'abi': Platform.version.split('"').last.trim(),
+    };
+  }
 
   static Future<void> install(String path) => _ch.invokeMethod('install', {'path': path});
   static Future<void> openInstallSettings() => _ch.invokeMethod('openInstallSettings');
@@ -36,8 +48,12 @@ class Native {
   static Future<void> ackExitInfo(int newest) => _ch.invokeMethod('ackExitInfo', {'newest': newest});
 
   /// 旧版（Tauri）的 session.json / source.json / localStorage 原文；没有就是 null
-  static Future<Map<String, dynamic>> legacyState() async =>
-      android ? Map<String, dynamic>.from(await _ch.invokeMethod('legacyState')) : <String, dynamic>{};
+  static Future<Map<String, dynamic>> legacyState() async => android
+      ? Map<String, dynamic>.from(await _ch.invokeMethod('legacyState'))
+      : (Platform.isWindows || Platform.isMacOS)
+          ? await desktopLegacyState()
+          : <String, dynamic>{};
+  /// 桌面版不删旧版的文件：旧版可能还装着，用户自己卸载
   static Future<void> legacyDone() async => android ? _ch.invokeMethod('legacyDone') : null;
 
   /// landscape / portrait / auto

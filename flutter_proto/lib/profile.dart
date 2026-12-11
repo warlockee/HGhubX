@@ -1,10 +1,15 @@
 // 「我的」页：设备卡片、收藏 / 观看历史（各最多 12 个）、设置入口、设备管理（管理员）、断开连接。
 // 设置页：外观、启动时静音、本地数据、清理缓存、服务器连接、检查更新、关于。
 // 设备管理：列出 / 新建（显示连接码）/ 查看连接码 / 吊销（点两次）。
+import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'desktop/state.dart';
+import 'desktop/theme.dart';
+import 'desktop/update.dart';
 import 'feed.dart';
 import 'native.dart';
 import 'store.dart';
@@ -131,7 +136,8 @@ class _ProfilePageState extends State<ProfilePage> {
               )
             else
               GridView.count(
-                crossAxisCount: 3,
+                // 桌面窗口宽：每格大约 200px 宽，列数跟着变
+                crossAxisCount: isDesktop ? math.max(3, (MediaQuery.sizeOf(context).width - 300) ~/ 200) : 3,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 10,
@@ -214,7 +220,10 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: st.setMuteOnStartup,
             ),
             _section('本地数据'),
-            ListTile(title: const Text('收藏和观看记录'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.pop(context), subtitle: Text('${st.favs.length} 部收藏 · ${st.history.length} 条观看记录 · 待播 ${st.queue.length} 部')),
+            ListTile(title: const Text('收藏和观看记录'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () {
+                Navigator.pop(context);
+                deskGoTab?.call(2);
+              }, subtitle: Text('${st.favs.length} 部收藏 · ${st.history.length} 条观看记录 · 待播 ${st.queue.length} 部')),
             ListTile(
               title: const Text('清理缓存'),
               subtitle: const Text('清掉封面图片缓存；收藏、历史和登录都保留'),
@@ -248,7 +257,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ? null
                   : () async {
                       setState(() => checking = true);
-                      final r = await Updater.check(context, manual: true);
+                      final r = isDesktop ? await DeskUpdater.check(context, manual: true) : await Updater.check(context, manual: true);
                       if (mounted) setState(() => checking = false);
                       if (r == UpdateResult.upToDate) toast('已经是最新版本（$version）', d: const Duration(seconds: 3));
                       if (r == UpdateResult.failed) toast('检查更新失败，请检查网络', d: const Duration(seconds: 3));
@@ -257,7 +266,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             ListTile(
               title: const Text('关于'),
-              subtitle: Text('HGhubX $version · 安卓原生版'),
+              subtitle: Text(isDesktop ? 'HGhubX for ${Platform.isMacOS ? 'macOS' : (Platform.isWindows ? 'Windows' : 'Linux')} $version' : 'HGhubX $version · 安卓原生版'),
               onTap: () {
                 Clipboard.setData(ClipboardData(text: st.server));
                 toast('已复制服务器地址');
