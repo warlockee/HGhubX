@@ -55,6 +55,30 @@ jobs:
         run: |
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" -Q "-DAppVersion=${{ inputs.version }}" "-DSrcDir=$(cygpath -w "$PWD/build/windows/x64/runner/Release")" "-O$(cygpath -w "$PWD/dist")" windows/installer.iss
           ls -la dist
+      # 冒烟测试：静默安装（和应用内更新同样的参数）→ 安装程序装完会自己把应用打开 → 20 秒后还在运行 → 截图
+      - name: 冒烟测试
+        shell: pwsh
+        run: |
+          $setup = "$PWD\dist\HGhubX-${{ inputs.version }}-setup.exe"
+          Start-Process $setup -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\HGhubX\HGhubX.exe"
+          if (!(Test-Path $exe)) { throw "没装上：$exe" }
+          Start-Sleep 20
+          if (!(Get-Process HGhubX -ErrorAction SilentlyContinue)) { throw "应用没在运行（启动后退出了？）" }
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $bmp.Save("$PWD\smoke\windows.png")
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\HGhubX" | Select-Object -First 20 | Format-Table Name, Length
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-windows
+          path: flutter_proto/smoke/
+          retention-days: 7
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -99,6 +123,22 @@ jobs:
           rm -rf dmgroot && mkdir dmgroot && ditto "$APP" dmgroot/HGhubX.app && ln -s /Applications dmgroot/Applications
           hdiutil create -volname "HGhubX $V" -srcfolder dmgroot -ov -format UDZO "dist/HGhubX-$V.dmg"
           ls -la dist
+      # 冒烟测试：从更新用的 zip 解到「应用程序」→ 打开 → 20 秒后还在运行 → 截图
+      - name: 冒烟测试
+        run: |
+          set -euo pipefail
+          ditto -x -k "dist/HGhubX-${{ inputs.version }}-macos.zip" /Applications
+          open /Applications/HGhubX.app
+          sleep 20
+          pgrep -x HGhubX || { echo "应用没在运行（启动后退出了？）"; exit 1; }
+          mkdir -p smoke && screencapture -x smoke/macos.png || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-macos
+          path: flutter_proto/smoke/
+          retention-days: 7
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: macos

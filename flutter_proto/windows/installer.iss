@@ -1,4 +1,4 @@
-; HGhubX Windows 安装程序（Inno Setup 6）。CI 里构建：iscc /DAppVersion=x.y.z /DSrcDir=<Release 目录> installer.iss
+﻿; HGhubX Windows 安装程序（Inno Setup 6）。CI 里构建：iscc /DAppVersion=x.y.z /DSrcDir=<Release 目录> installer.iss
 ; - 装到当前用户目录（%LOCALAPPDATA%\Programs\HGhubX），不要管理员权限：应用内更新可以静默安装、不弹 UAC
 ; - 应用内更新用 /SILENT 运行它；装完自动重新打开应用
 ; - AppId 固定，以后的版本原地覆盖
@@ -56,3 +56,34 @@ Name: "{userdesktop}\HGhubX"; Filename: "{app}\HGhubX.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\HGhubX.exe"; Description: "{cm:LaunchProgram,HGhubX}"; Flags: nowait postinstall
+
+[Code]
+// 旧的 Tauri 版（NSIS，卸载信息在 HKCU\...\Uninstall\HGhubX）静默卸掉，免得「应用」列表里有两个 HGhubX。
+// 不带 /DELETEAPPDATA：旧版的登录和收藏（%APPDATA% / %LOCALAPPDATA% 下的 com.hghubx.app）保留，新版第一次打开时迁移。
+// _?=目录：让 NSIS 卸载程序就地运行（不复制到临时目录再跑），这样才能等它真正结束。
+procedure RemoveOldTauriApp();
+var
+  S, Dir: String;
+  Rc: Integer;
+begin
+  if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\HGhubX', 'UninstallString', S) then
+    exit;
+  S := RemoveQuotes(S);
+  Dir := ExtractFileDir(S);
+  if (not FileExists(S)) or (CompareText(ExtractFileName(S), 'uninstall.exe') <> 0) then
+    exit;
+  if CompareText(AddBackslash(Dir), AddBackslash(ExpandConstant('{app}'))) = 0 then
+    exit;
+  Log('Uninstalling old Tauri app: ' + S);
+  if Exec(S, '/S _?=' + Dir, '', SW_HIDE, ewWaitUntilTerminated, Rc) then
+  begin
+    DeleteFile(S);
+    RemoveDir(Dir);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    RemoveOldTauriApp();
+end;
