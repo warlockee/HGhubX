@@ -231,11 +231,12 @@ class Store extends ChangeNotifier {
     changed();
   }
 
-  void promote(int id) {
-    final f = queue.where((q) => q.id == id).firstOrNull;
-    if (f == null) return;
-    queue.remove(f);
-    queue.insert(0, f);
+  /// 拖动排序：把 from 位置的挪到 to（to 是挪走之前的下标，ReorderableListView 的约定）
+  void moveQueue(int from, int to) {
+    if (from < 0 || from >= queue.length) return;
+    if (to > from) to--;
+    final f = queue.removeAt(from);
+    queue.insert(to.clamp(0, queue.length), f);
     changed();
   }
 
