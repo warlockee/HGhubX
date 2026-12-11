@@ -528,7 +528,11 @@ class _ControlsState extends State<Controls> {
               ),
             ),
             Text(fmt(v.duration), style: const TextStyle(fontSize: 12)),
-            if (v.isBuffering) const Padding(padding: EdgeInsets.only(left: 6), child: SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2))),
+            // 位置始终留着，缓冲转圈出现/消失时进度条不跟着伸缩
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: SizedBox(width: 12, height: 12, child: v.isBuffering ? const CircularProgressIndicator(strokeWidth: 2) : null),
+            ),
           ]);
         },
       );
