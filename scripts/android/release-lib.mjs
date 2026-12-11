@@ -80,3 +80,30 @@ export function pruneList(fileNames, currentVersion, keep = 5) {
   kept.add(`HGhubX-${currentVersion}.apk`);
   return items.filter((x) => !kept.has(x.n)).map((x) => x.n);
 }
+
+/** 桌面版条目写进 latest.json：只动 windows / macos（没给的平台保留原样），别的键原样保留 */
+export function desktopEntries({ existing = null, version, notes = "", releasedAt, minVersionCode = 0, windows = null, macos = null }) {
+  const keep = existing && typeof existing === "object" ? existing : {};
+  const q = (f) => `releases/${f.file}?v=${f.sha256.slice(0, 12)}`;
+  const base = { version, versionCode: versionCodeOf(version), notes: notes || "", releasedAt, minVersionCode };
+  return {
+    ...keep,
+    windows: windows ? { ...base, url: q(windows), sha256: windows.sha256, size: windows.size } : (keep.windows ?? null),
+    macos: macos
+      ? { ...base, url: q(macos), sha256: macos.sha256, size: macos.size, dmg: q(macos.dmg), dmgSha256: macos.dmg.sha256, dmgSize: macos.dmg.size }
+      : (keep.macos ?? null),
+  };
+}
+
+/** 服务器上哪些旧的桌面安装包该删：每种（-setup.exe / -macos.zip / .dmg）按版本留最新 keep 个，当前发布的永远保留 */
+export function desktopPruneList(fileNames, currentVersion, keep = 3) {
+  const out = [];
+  for (const suffix of ["-setup.exe", "-macos.zip", ".dmg"]) {
+    const re = new RegExp(`^HGhubX-(\\d+\\.\\d+\\.\\d+)${suffix.replace(/\./g, "\\.")}$`);
+    const items = fileNames.map((n) => ({ n, v: re.exec(n)?.[1] })).filter((x) => x.v).sort((a, b) => cmpVersion(b.v, a.v));
+    const kept = new Set(items.slice(0, keep).map((x) => x.n));
+    kept.add(`HGhubX-${currentVersion}${suffix}`);
+    out.push(...items.filter((x) => !kept.has(x.n)).map((x) => x.n));
+  }
+  return out;
+}

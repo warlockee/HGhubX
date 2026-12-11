@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#101114">
 <meta name="robots" content="noindex">
-<title>HGhubX 安卓版下载</title>
+<title>HGhubX 下载</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6feb'/%3E%3Cpath d='M12 9l12 7-12 7z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#101114;--card:#1a1c21;--line:#2a2d35;--text:#eceef2;--mut:#9aa1ad;--pri:#3b82f6;--pri2:#2563eb;--ok:#34d399;--warn:#fbbf24}
@@ -48,6 +48,9 @@ details p{margin:8px 0 0;color:var(--mut);font-size:14px}
 .mobile-only{display:none}
 .show-android .mobile-only{display:block}
 .err{color:#fca5a5}
+.btn2{display:block;width:100%;text-align:center;background:#22262e;color:var(--text);text-decoration:none;font-size:16px;font-weight:600;padding:13px 12px;border-radius:14px;margin-top:10px}
+.btn2:hover{background:#2a2f39}
+#desk .meta{margin-top:8px}
 footer{color:#6b7280;font-size:12.5px;text-align:center;margin-top:24px}
 [hidden]{display:none!important}
 @media (min-width:640px){.btn{font-size:17px;padding:14px}}
@@ -59,11 +62,21 @@ footer{color:#6b7280;font-size:12.5px;text-align:center;margin-top:24px}
     <div class="logo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div>
     <h1>HGhubX</h1>
   </div>
-  <p class="sub">个人媒体库播放器 · 安卓版</p>
+  <p class="sub">个人媒体库播放器 · 安卓 / Windows / macOS</p>
 
   <div id="inapp" class="card notice" hidden>
     <b>请先换到系统浏览器</b><br>微信、QQ 等应用里打开的页面不能直接下载安装包。点右上角「⋯」，选择「在浏览器打开」，再点下面的下载按钮。
   </div>
+
+  <section class="card" id="desk" hidden>
+    <h2>电脑版</h2>
+    <a id="desk-main" class="btn" href="#"></a>
+    <div id="desk-main-meta" class="meta"></div>
+    <a id="desk-alt" class="btn2" href="#" hidden></a>
+    <details style="margin-top:12px"><summary>Windows：提示「Windows 已保护你的电脑」</summary><p>安装程序没有购买代码签名证书，SmartScreen 会这样提醒。点「更多信息」→「仍要运行」。装好后以后的更新在应用里完成，不会再提示。支持 Windows 10 / 11（64 位）。</p></details>
+    <details><summary>macOS：提示「无法验证开发者」或「已损坏」</summary><p>打开下载的 dmg，把 HGhubX 拖到「应用程序」。第一次打开时在「应用程序」里<b style="color:var(--text)">右键点 HGhubX →「打开」→「打开」</b>；如果还是打不开，到「系统设置 → 隐私与安全性」，在下面找到 HGhubX 点「仍要打开」。只需要第一次这样做，以后的更新在应用里完成。需要 macOS 12 或更新的系统（Intel 和 Apple 芯片都可以）。</p></details>
+    <details><summary>以前装过旧的电脑版</summary><p>直接装新版即可，第一次打开会自动带过来登录状态、收藏和观看记录。确认新版正常后，可以把旧版卸载。</p></details>
+  </section>
 
   <section class="card" id="dl" aria-live="polite">
     <div id="state" class="sub" style="margin:0;text-align:center">正在读取最新版本…</div>

@@ -21,12 +21,39 @@ function size(n) {
 }
 const metaItem = (k, v) => { const s = document.createElement("span"); s.append(`${k} `); const b = document.createElement("b"); b.textContent = v; s.append(b); return s; };
 
+const isMac = /Macintosh|Mac OS X/i.test(ua) && !isIos;
+
+/** 电脑版：按当前系统把对应的安装包放在主按钮，另一个系统的放在下面 */
+function desk(manifest) {
+  const base = new URL("latest.json", location.href);
+  const w = manifest.windows, m = manifest.macos;
+  const items = [];
+  if (w && w.url) items.push({ os: "win", label: "下载 Windows 版", file: `HGhubX-${w.version}-setup.exe`, r: w, href: new URL(w.url, base).href });
+  // macOS：页面上给 dmg（第一次安装用），清单里的 url 是应用内更新用的 zip
+  if (m && m.dmg) items.push({ os: "mac", label: "下载 macOS 版", file: `HGhubX-${m.version}.dmg`, r: { ...m, size: m.dmgSize }, href: new URL(m.dmg, base).href });
+  if (!items.length || isAndroid || isIos) return;
+  items.sort((a, b) => (b.os === (isMac ? "mac" : "win")) - (a.os === (isMac ? "mac" : "win")));
+  const [main, alt] = items;
+  const a = $("desk-main");
+  a.href = main.href; a.setAttribute("download", main.file); a.textContent = main.label;
+  const meta = $("desk-main-meta");
+  meta.append(metaItem("版本", `v${main.r.version}`));
+  if (main.r.size) meta.append(metaItem("大小", size(main.r.size)));
+  if (alt) {
+    const b = $("desk-alt");
+    b.href = alt.href; b.setAttribute("download", alt.file); b.textContent = `${alt.label}（v${alt.r.version}）`; b.hidden = false;
+  }
+  $("desk").hidden = false;
+}
+
 async function load() {
   const state = $("state");
   try {
     const res = await fetch(`latest.json?_=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) throw new Error("http " + res.status);
-    const a = (await res.json()).android;
+    const manifest = await res.json();
+    try { desk(manifest); } catch { /* 电脑版信息不对不影响安卓 */ }
+    const a = manifest.android;
     if (!a || !a.url || !a.version) throw new Error("empty");
     const href = new URL(a.url, new URL("latest.json", location.href)).href;
     const btn = $("btn");
