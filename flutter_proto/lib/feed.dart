@@ -301,6 +301,7 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
   Offset pan = Offset.zero;
   bool _pinching = false;
   StreamSubscription<String>? _physSub;
+  Timer? _smokeTimer;
 
   Film? get current => index < widget.films.length ? widget.films[index] : null;
   Slot? get slot => current == null ? null : slots[current!.id];
@@ -313,6 +314,13 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
     widget.controller?._jumpIndex = _jumpToIndex;
     Store.i.addListener(_onStore);
     _physSub = Native.physical.listen(_onPhysical);
+    // 冒烟测试（iOS 模拟器靠环境变量开；安卓设不了环境变量，等于不开）
+    if (smoke) {
+      _smokeTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        final s = slot;
+        if (s != null && s.ready && s.ctl?.value.isPlaying == true) smokePlaying(s.film.title, s.position);
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
   }
 
@@ -500,6 +508,7 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     Store.i.removeListener(_onStore);
     _physSub?.cancel();
+    _smokeTimer?.cancel();
     _nextTimer?.cancel();
     if (fullscreen) {
       fullscreenOn.value = false;

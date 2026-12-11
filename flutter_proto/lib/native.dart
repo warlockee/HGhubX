@@ -1,4 +1,5 @@
-// 原生通道 "hghubx/native" 的 Dart 封装（实现见 android/app/src/main/kotlin/com/hghubx/app/MainActivity.kt）。
+// 原生通道 "hghubx/native" 的 Dart 封装（实现见 android/app/src/main/kotlin/com/hghubx/app/MainActivity.kt；
+// iOS 只实现了 physical，见 ios/Runner/AppDelegate.swift，转屏和震动用 Flutter 自带的）。
 import 'dart:async';
 import 'dart:io';
 
@@ -57,9 +58,22 @@ class Native {
   static Future<void> legacyDone() async => android ? _ch.invokeMethod('legacyDone') : null;
 
   /// landscape / portrait / auto
-  static Future<void> orientation(String mode) => _quiet('orientation', {'mode': mode});
+  static Future<void> orientation(String mode) async {
+    if (Platform.isIOS) {
+      // 引擎会自己调 requestGeometryUpdate 转过去
+      return SystemChrome.setPreferredOrientations(switch (mode) {
+        'landscape' => [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
+        'portrait' => [DeviceOrientation.portraitUp],
+        _ => DeviceOrientation.values,
+      });
+    }
+    return _quiet('orientation', {'mode': mode});
+  }
 
-  static Future<void> vibrate([int ms = 20]) => _quiet('vibrate', {'ms': ms});
+  static Future<void> vibrate([int ms = 20]) async {
+    if (Platform.isIOS) return HapticFeedback.lightImpact();
+    return _quiet('vibrate', {'ms': ms});
+  }
 
   /// 锦上添花的调用（震动、转屏）：失败了也不影响使用，别抛出去
   static Future<void> _quiet(String method, Map args) async {
