@@ -5,7 +5,8 @@ set -euo pipefail
 HOST="${1:-alien-hub}"
 DIR=/data/hghubx-web
 cd "$(dirname "$0")"
-ssh "$HOST" "mkdir -p $DIR/site $DIR/releases"
+ssh "$HOST" "mkdir -p $DIR/site/ios $DIR/releases"
 scp -q compose.yml nginx.conf hg-security.inc "$HOST:$DIR/"
-scp -q site/index.html site/app.js site/qr.js "$HOST:$DIR/site/"
+scp -q site/index.html site/app.js site/qr.js site/ios-registered.html "$HOST:$DIR/site/"
+scp -q site/ios/enroll.mobileconfig "$HOST:$DIR/site/ios/"
 ssh "$HOST" "cd $DIR && docker compose up -d --force-recreate 2>&1 | tail -3 && docker compose ps --format '{{.Name}} {{.Status}} {{.Ports}}'"

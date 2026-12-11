@@ -680,12 +680,45 @@ function adminRoute(req, res, url) {
   }
 }
 
+/* iPhone 设备登记（iOS Ad Hoc 测试版要先把手机的 UDID 登记到苹果开发者账号）：
+ * 下载站的 enroll.mobileconfig 是「描述文件服务」，iPhone 装它时系统把 UDID 等信息（签名过的 plist）POST 到这里。
+ * 不用登录（是 iOS 系统发的，带不了令牌），所以只做最少的事：限大小、限频、只记进 DATA_DIR/ios-devices.json 等人工处理；
+ * 真正登记到苹果是管理员跑 scripts/ios/devices.mjs（会先列出来）。最后按协议 301 跳回下载站的说明页。 */
+const IOS_DEV_FILE = DATA_DIR ? path.join(DATA_DIR, "ios-devices.json") : "";
+const iosHits = new Map();
+async function iosEnroll(req, res) {
+  if (!IOS_DEV_FILE) return void res.writeHead(404).end("not found");
+  const ip = clientIp(req), now = Date.now();
+  const hits = (iosHits.get(ip) || []).filter((t) => now - t < 3600e3);
+  if (hits.length >= 10) return void res.writeHead(429).end("too many");
+  iosHits.set(ip, [...hits, now]);
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > 16384) return void res.writeHead(413).end("too large"); chunks.push(c); }
+  // 包在 PKCS#7 里的 plist：不验签名，直接找明文字段
+  const body = Buffer.concat(chunks).toString("latin1");
+  const field = (k) => (new RegExp(`<key>${k}</key>\\s*<string>([^<]{1,80})</string>`).exec(body) || [])[1] || "";
+  const udid = field("UDID");
+  if (!/^[0-9A-Fa-f-]{24,40}$/.test(udid)) return void res.writeHead(400).end("bad request");
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(IOS_DEV_FILE, "utf8")); } catch {}
+  if (!list.some((d) => d.udid === udid)) {
+    if (list.length >= 300) return void res.writeHead(507).end("full");
+    const clean = (v) => Buffer.from(v, "latin1").toString("utf8").replace(/[^\p{L}\p{N} .,_'’-]/gu, "").slice(0, 60);
+    list.push({ udid, product: clean(field("PRODUCT")), version: clean(field("VERSION")), name: clean(field("DEVICE_NAME")), at: new Date().toISOString(), ip });
+    fs.writeFileSync(IOS_DEV_FILE + ".tmp", JSON.stringify(list, null, 2));
+    fs.renameSync(IOS_DEV_FILE + ".tmp", IOS_DEV_FILE);
+    console.log(`[ios] 新设备等待登记：${field("PRODUCT")} ${udid.slice(0, 8)}…`);
+  }
+  res.writeHead(301, { Location: "https://get.infer.ing/ios-registered.html" }).end();
+}
+
 const server = http.createServer(async (req, res) => {
   const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
   const origin = `${proto}://${req.headers.host}`;
   let base = origin;
   const url = new URL(req.url, origin);
   try {
+    if (req.method === "POST" && url.pathname === "/ios/enroll") return await iosEnroll(req, res);
     if (AUTH_ON && url.pathname !== "/health") {
       const ip = clientIp(req);
       const deny = (code, msg) => void res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify({ status: 0, msg }));

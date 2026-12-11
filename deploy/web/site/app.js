@@ -46,19 +46,32 @@ function desk(manifest) {
   $("desk").hidden = false;
 }
 
-/** iOS：还没签名时只有给 Sideloadly 用的测试包，电脑上和 iPhone 上都显示（要在电脑上装） */
+/** iOS 测试版：签名的 Ad Hoc 包在 iPhone 上直接点「安装」（itms-services），没登记的先「登记这台 iPhone」；
+ *  还没签名时只有给 Sideloadly 用的 .ipa（要在电脑上装）。电脑上提示去 iPhone 的 Safari 打开。 */
 function ios(manifest) {
   const r = manifest.ios;
   if (!r || !r.ipa || isAndroid) return;
-  const a = $("ios-btn");
-  a.href = new URL(r.ipa, new URL("latest.json", location.href)).href;
-  a.setAttribute("download", `HGhubX-${r.version}-ios-unsigned.ipa`);
-  a.textContent = `下载 iOS 测试版 v${r.version}（.ipa）`;
-  const meta = $("ios-meta");
-  if (r.size) meta.append(metaItem("大小", size(r.size)));
+  const show = (id) => { $(id).hidden = false; };
+  if (r.signed && r.install) {
+    if (isIos) {
+      show("ios-signed-tip"); show("ios-enroll"); show("ios-enroll-help"); show("ios-install-help");
+      const a = $("ios-install");
+      a.href = r.install; a.textContent = `安装 HGhubX v${r.version}`; a.hidden = false;
+      const meta = $("ios-meta");
+      meta.append(metaItem("版本", `v${r.version}`));
+      if (r.size) meta.append(metaItem("大小", size(r.size)));
+    } else show("ios-pc-tip");
+  } else {
+    if (isIos) { show("ios-enroll"); show("ios-enroll-help"); }
+    const a = $("ios-btn");
+    a.href = new URL(r.ipa, new URL("latest.json", location.href)).href;
+    a.setAttribute("download", `HGhubX-${r.version}-ios-unsigned.ipa`);
+    a.textContent = `下载 iOS 测试版 v${r.version}（.ipa）`;
+    show("ios-unsigned");
+  }
   $("ios-none").hidden = true;
-  $("ios-test").hidden = false;
-  $("ios").hidden = false;
+  show("ios-test");
+  show("ios");
 }
 
 async function load() {
