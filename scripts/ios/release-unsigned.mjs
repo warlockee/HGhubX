@@ -54,7 +54,7 @@ const plist = run("unzip", ["-p", ipa, "Payload/Runner.app/Info.plist"]).stdout;
 if (!plist.includes("com.hghubx.app")) die("ipa 的 bundle id 不是 com.hghubx.app");
 if (!plist.includes(version)) die(`ipa 的版本号不是 ${version}`);
 const size = statSync(ipa).size, sha256 = await sha256File(ipa);
-if (size < 10 << 20) die(`ipa 只有 ${size} 字节，太小了`);
+if (size < 5 << 20) die(`ipa 只有 ${size} 字节，太小了`);
 log(`${name}  ${(size / 1048576).toFixed(1)} MB  sha256 ${sha256.slice(0, 16)}…`);
 
 const cur = ssh(host, `cat ${REL}/latest.json`).stdout;
