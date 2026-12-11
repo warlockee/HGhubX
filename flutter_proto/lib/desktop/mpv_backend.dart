@@ -11,10 +11,12 @@
 /// Use of this source code is governed by MIT license that can be found in the LICENSE file.
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import 'smoke.dart';
@@ -34,6 +36,49 @@ bool _benign(String e) {
   final s = e.toLowerCase();
   return const ['audio', 'avhwdevicecontext', 'hwdec', 'hardware', 'd3d11', 'dxva', 'cuda', 'nvdec', 'vaapi', 'vdpau', 'videotoolbox', 'vulkan']
       .any(s.contains);
+}
+
+/* 硬件渲染出问题时自动退回软件渲染：
+ * media_kit 在 macOS 上建硬件纹理时，机器给不出 OpenGL 像素格式（比如虚拟机）会直接崩（Swift 里强制解包 nil），Dart 接不住。
+ * 所以第一次用硬件渲染放视频前写个标记文件，第一部真的放起来后删掉并记下「这台机器硬件渲染没问题」；
+ * 启动时发现标记还在 = 上次放视频时崩了 → 以后都用软件渲染（CPU 解码和拷贝，1080p 没问题）。
+ * 文件在应用数据目录：hwaccel_trying / hwaccel_ok / hwaccel_off。 */
+bool? _hw;
+bool _hwOk = false;
+File? _marker;
+Directory? _dir;
+
+Future<bool> _hwAllowed() async {
+  if (_hw != null) return _hw!;
+  try {
+    _dir = await getApplicationSupportDirectory();
+    final sep = Platform.pathSeparator;
+    _marker = File('${_dir!.path}${sep}hwaccel_trying');
+    final off = File('${_dir!.path}${sep}hwaccel_off');
+    _hwOk = await File('${_dir!.path}${sep}hwaccel_ok').exists();
+    if (!_hwOk && await _marker!.exists()) {
+      await off.writeAsString('上次用硬件渲染放视频时应用退出了，改用软件渲染（删掉这个文件可以再试硬件渲染）\n');
+      await _marker!.delete();
+      smokeReport('hwaccel disabled after crash');
+    }
+    _hw = !await off.exists();
+  } catch (_) {
+    _hw = true;
+  }
+  return _hw!;
+}
+
+void _confirmHw() {
+  if (_hw != true || _hwOk) return;
+  // 画面出来以后再等一会儿，确认纹理已经建好
+  Timer(const Duration(seconds: 3), () async {
+    if (_hwOk) return;
+    _hwOk = true;
+    try {
+      await File('${_dir!.path}${Platform.pathSeparator}hwaccel_ok').writeAsString('ok\n');
+      await _marker?.delete();
+    } catch (_) {}
+  });
 }
 
 class MediaKitVideoPlayer extends VideoPlayerPlatform {
@@ -95,7 +140,9 @@ class MediaKitVideoPlayer extends VideoPlayerPlatform {
       await np.setProperty('stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5');
     }
     final completer = Completer();
-    final videoController = VideoController(player);
+    final hw = await _hwAllowed();
+    if (hw && !_hwOk) await _marker!.writeAsString('${DateTime.now().toIso8601String()}\n', flush: true);
+    final videoController = VideoController(player, configuration: VideoControllerConfiguration(enableHardwareAcceleration: hw));
     // NOTE: [StreamController] without broadcast buffers events.
     final streamController = StreamController<VideoEvent>();
     final streamSubscriptions = <StreamSubscription>[];
@@ -264,6 +311,7 @@ class MediaKitVideoPlayer extends VideoPlayerPlatform {
               ),
             );
             completer.complete();
+            _confirmHw();
           }
         }
       }

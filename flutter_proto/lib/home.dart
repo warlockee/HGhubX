@@ -300,7 +300,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  /* ── 桌面：右侧片库抽屉（380px，默认打开；窗口够宽时把画面挤到左边，不够宽就盖在上面）── */
+  /* ── 桌面：右侧片库抽屉（380px，默认打开；够宽时把画面挤到左边，不够宽就盖在上面）── */
   bool _deskKey(KeyEvent e) {
     if (!widget.active || typing || ctrlOrCmd || e.logicalKey != LogicalKeyboardKey.keyQ || e is KeyRepeatEvent) return false;
     setDrawer(!deskDrawer.value);
@@ -311,7 +311,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         animation: Listenable.merge([deskDrawer, deskTheater, deskFull]),
         builder: (context, _) => LayoutBuilder(builder: (context, box) {
           final open = deskDrawer.value && !deskTheater.value && !deskFull.value;
-          final push = box.maxWidth > 640;
+          // 抽屉打开后画面还能留 560 以上才把画面挤到左边，否则盖在画面上面
+          final push = box.maxWidth - 380 >= 560;
           final curId = cur < shown.length ? shown[cur].id : null;
           final feedView = FeedView(
             api: widget.api,

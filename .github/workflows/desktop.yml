@@ -171,9 +171,19 @@ jobs:
           CODE=$(python3 -c 'import json;print(json.load(open("smoke/server.json"))["userCode"])')
           pkill -x HGhubX || true
           sleep 2
-          HGHUBX_SMOKE_SERVER=http://127.0.0.1:18080 HGHUBX_SMOKE_CODE="$CODE" HGHUBX_SMOKE_OUT="$PWD/smoke/play.txt" \
-            /Applications/HGhubX.app/Contents/MacOS/HGhubX > smoke/app.log 2>&1 &
-          for i in $(seq 90); do grep -q '^playing' smoke/play.txt 2>/dev/null && break; sleep 1; done
+          launch() {
+            HGHUBX_SMOKE_SERVER=http://127.0.0.1:18080 HGHUBX_SMOKE_CODE="$CODE" HGHUBX_SMOKE_OUT="$PWD/smoke/play.txt" \
+              /Applications/HGhubX.app/Contents/MacOS/HGhubX >> smoke/app.log 2>&1 &
+          }
+          launch
+          for i in $(seq 90); do grep -q '^playing' smoke/play.txt 2>/dev/null && break; pgrep -x HGhubX >/dev/null || break; sleep 1; done
+          # 崩了（比如这台虚拟机给不出硬件渲染）：应用下次启动应该自动换软件渲染，再开一次
+          if ! grep -q '^playing' smoke/play.txt 2>/dev/null && ! pgrep -x HGhubX >/dev/null; then
+            echo "应用退出了，重开一次（应该自动换软件渲染）"
+            echo "--- relaunch" >> smoke/play.txt
+            launch
+            for i in $(seq 90); do grep -q '^playing' smoke/play.txt 2>/dev/null && break; sleep 1; done
+          fi
           sleep 2
           screencapture -x smoke/macos-play.png || true
           cat smoke/play.txt

@@ -603,7 +603,10 @@ class _Controls extends StatelessWidget {
   final Subs? subs;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) => _build(context, box.maxWidth < 600));
+
+  /// narrow：播放区很窄时只留最常用的按钮，免得一行放不下
+  Widget _build(BuildContext context, bool narrow) {
     final c = slot.ctl;
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -629,10 +632,10 @@ class _Controls extends StatelessWidget {
             if (subs?.caps != null)
               _btn(Icons.subtitles_rounded, '字幕（V）', () => showSubtitleMenu(context, subs!),
                   color: Store.i.subMode != SubMode.off && subs?.ready == true ? const Color(0xFFFFC53D) : null),
-            _SpeedMenu(feed: feed),
+            if (!narrow) _SpeedMenu(feed: feed),
             const _Volume(),
-            _btn(Icons.lock_outline_rounded, '锁定（防误触）', feed.lock),
-            if (!deskFull.value)
+            if (!narrow) _btn(Icons.lock_outline_rounded, '锁定（防误触）', feed.lock),
+            if (!deskFull.value && !narrow)
               ValueListenableBuilder<bool>(
                 valueListenable: deskTheater,
                 builder: (_, t, __) => _btn(t ? Icons.fit_screen_rounded : Icons.crop_7_5_rounded, t ? '退出影院模式（T）' : '影院模式（T）', () => deskTheater.value = !t),
