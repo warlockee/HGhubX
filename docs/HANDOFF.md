@@ -181,9 +181,14 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - [ ] 旧版桌面端的「内置 NAS（本机媒体文件夹）」没有移植，等用户说要不要。
 
 ## 6. iOS 版（同一个 `flutter_proto/`，2026-12-11 起）
-- 在 mbp 上构建（Xcode 27）。bundle id `com.hghubx.app`，和桌面共用版本号。
+- 在 mbp 上构建（Xcode 27）。**bundle id `com.aimesh.player`**：`com.hghubx.app` 被别的团队占了；产品以后要改名，所以 id 里不带产品名（用户要求）。和桌面、安卓共用版本号。
 - 和安卓的差别：转屏用 `SystemChrome.setPreferredOrientations`、震动用 `HapticFeedback`；手机实际朝向（横过来自动全屏）由 `ios/Runner/AppDelegate.swift` 的 `HGNative` 通过 `hghubx/native` 通道报 `physical`。装 APK、旧版数据迁移、退出原因这些安卓专用的在 iOS 上不调。
 - iOS 上 `Platform.environment` 是空的：冒烟测试的服务器地址和连接码用 `--dart-define` 编进去（`lib/desktop/smoke.dart`）。`scripts/ios/sim-smoke.sh` 在 mbp 的模拟器里跑：登录、放视频、截图。
-- 发布：现在是**未签名测试包**。`node scripts/ios/release-unsigned.mjs` → mbp 上 `scripts/ios/build-ipa.sh` → `releases/HGhubX-x.y.z-ios-unsigned.ipa`，`latest.json` 的 `ios` 键 `signed: false`；下载页 iPhone 卡片显示下载和 Sideloadly 步骤（电脑上也显示）。手机上不能直接装。
-- 下一步（用户已买开发者账号，用户不多 → Ad Hoc）：要 App Store Connect API key（Admin，.p8 放 mbp 的 `~/.appstoreconnect/private_keys/`）+ Key ID + Issuer ID；然后做设备登记页（mobileconfig 取 UDID）、Ad Hoc 签名、`itms-services` 安装链接、应用内更新提示；同一账号给 dmg 签名公证（Developer ID 证书只有账号持有人能建）。
-- 还没在真 iPhone 上试过（模拟器没有陀螺仪，横屏自动全屏没测）。
+- **苹果账号**：团队 WYX5C275B5。App Store Connect API key（Admin）在 mbp 的 `~/.appstoreconnect/`（`hghubx.json` 存 Key ID / Issuer ID）。`scripts/ios/asc.mjs` 在 mbp 上调 API。签名钥匙串 `~/Library/Keychains/hghubx-signing.keychain-db`（密码文件 `~/.appstoreconnect/hghubx-keychain.pass`），里面有 Apple Distribution 证书（到 2027-12-11）和 WWDR G3、Developer ID G2 中间证书。
+- **发布方式：Ad Hoc**（用户选的；用户不多，一年最多 100 台设备）：
+  1. 用户在 iPhone 的 Safari 打开 get.infer.ing →「登记这台 iPhone」→ 装描述文件（`site/ios/enroll.mobileconfig`，描述文件服务）→ iPhone 把 UDID 发到 `media.infer.ing/ios/enroll`（nas-backend，不用登录；限大小、限频、最多 300 条，只进等待名单 `/data/ios-devices.json`）。
+  2. `node scripts/ios/devices.mjs` 看等待名单；确认是自己人后 `--approve <UDID 前几位>` 登记到苹果。
+  3. `node scripts/ios/release.mjs`：用全部已登记设备重新生成 Ad Hoc 描述文件 → 构建、签名（`build-ipa.sh` 第三个参数）→ 传 `HGhubX-x.y.z-ios.ipa` 和安装清单 `HGhubX-x.y.z-ios.plist` → `latest.json` 的 `ios.install` 是 `itms-services://` 链接，下载页在 iPhone 上显示「安装」。**新登记的设备要重新发一次才能装。**
+  一台设备都没登记时 release.mjs 自动出未签名包（`-ios-unsigned.ipa`，Sideloadly 装）。
+- **还没验证**：签名那条路要等第一台设备登记后才能真正跑；真 iPhone 上还没装过（横屏自动全屏没测）；应用内更新在 iOS 上还没做（打算提示后打开安装链接）。
+- **dmg 公证**：Developer ID Application 证书只有账号持有人能建（API 返回 403）。CSR 已在 mbp 生成（私钥 `~/.appstoreconnect/devid/devid.key`，请求文件在 mbp 桌面 `HGhubX-DeveloperID.certSigningRequest`），等用户在开发者网站上传后把 .cer 放回 mbp。
