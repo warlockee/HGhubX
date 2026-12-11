@@ -46,6 +46,21 @@ function desk(manifest) {
   $("desk").hidden = false;
 }
 
+/** iOS：还没签名时只有给 Sideloadly 用的测试包，电脑上和 iPhone 上都显示（要在电脑上装） */
+function ios(manifest) {
+  const r = manifest.ios;
+  if (!r || !r.ipa || isAndroid) return;
+  const a = $("ios-btn");
+  a.href = new URL(r.ipa, new URL("latest.json", location.href)).href;
+  a.setAttribute("download", `HGhubX-${r.version}-ios-unsigned.ipa`);
+  a.textContent = `下载 iOS 测试版 v${r.version}（.ipa）`;
+  const meta = $("ios-meta");
+  if (r.size) meta.append(metaItem("大小", size(r.size)));
+  $("ios-none").hidden = true;
+  $("ios-test").hidden = false;
+  $("ios").hidden = false;
+}
+
 async function load() {
   const state = $("state");
   try {
@@ -53,6 +68,7 @@ async function load() {
     if (!res.ok) throw new Error("http " + res.status);
     const manifest = await res.json();
     try { desk(manifest); } catch { /* 电脑版信息不对不影响安卓 */ }
+    try { ios(manifest); } catch { /* 同上 */ }
     const a = manifest.android;
     if (!a || !a.url || !a.version) throw new Error("empty");
     const href = new URL(a.url, new URL("latest.json", location.href)).href;

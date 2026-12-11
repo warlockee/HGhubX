@@ -92,7 +92,18 @@ footer{color:#6b7280;font-size:12.5px;text-align:center;margin-top:24px}
 
   <section class="card" id="ios" hidden>
     <h2>iPhone / iPad</h2>
-    <p style="margin:0;color:var(--mut);font-size:15px">目前只有<b style="color:var(--text)">安卓版</b>，iPhone 暂时装不了。请用安卓手机打开这个网址下载；iOS 版以后做好了会在这里通知。</p>
+    <p id="ios-none" style="margin:0;color:var(--mut);font-size:15px">目前只有<b style="color:var(--text)">安卓版</b>，iPhone 暂时装不了。请用安卓手机打开这个网址下载；iOS 版以后做好了会在这里通知。</p>
+    <div id="ios-test" hidden>
+      <p style="margin:0 0 12px;color:var(--mut);font-size:15px"><b style="color:var(--text)">测试版</b>：还没有苹果签名，手机上点了装不上，要<b style="color:var(--text)">在电脑上</b>用 Sideloadly 装到 iPhone。</p>
+      <a id="ios-btn" class="btn2" href="#">下载 iOS 测试版（.ipa）</a>
+      <div id="ios-meta" class="meta"></div>
+      <details style="margin-top:12px"><summary>怎么装到 iPhone（电脑上操作）</summary><ol style="margin:8px 0 0;padding-left:20px;color:var(--mut);font-size:14px;line-height:1.7">
+        <li>电脑（Mac 或 Windows）上下载上面的 .ipa，再到 sideloadly.io 下载安装 Sideloadly。</li>
+        <li>用数据线把 iPhone 连上电脑，手机上点「信任此电脑」。</li>
+        <li>打开 Sideloadly，把 .ipa 拖进去，填你的 Apple ID，点 Start。</li>
+        <li>装好后在 iPhone 的「设置 → 通用 → VPN 与设备管理」里信任你的 Apple ID；iOS 16 以上还要在「设置 → 隐私与安全性」里打开「开发者模式」并重启。</li>
+      </ol><p style="margin:8px 0 0">付费开发者账号签的能用一年；普通 Apple ID 签的 7 天后打不开，要用 Sideloadly 重新装一次。</p></details>
+    </div>
   </section>
 
   <section class="card" id="notes-card" hidden>
