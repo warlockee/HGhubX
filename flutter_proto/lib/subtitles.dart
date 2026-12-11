@@ -154,8 +154,9 @@ class SubtitleText extends StatelessWidget {
     if (c == null || mode == SubMode.off) return const SizedBox.shrink();
     final (main, sub) = cueLines(c, mode, translated);
     if (main.isEmpty) return const SizedBox.shrink();
-    final h = MediaQuery.sizeOf(context).height;
-    final size = (h * 0.031).clamp(15.0, big ? 30.0 : 24.0);
+    // 按长边算：横过来全屏时字不会比竖屏还小
+    final sz = MediaQuery.sizeOf(context);
+    final size = ((sz.height > sz.width ? sz.height : sz.width) * 0.027).clamp(15.0, big ? 30.0 : 24.0);
     return IgnorePointer(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),

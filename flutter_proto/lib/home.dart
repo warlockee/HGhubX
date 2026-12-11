@@ -154,6 +154,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _onIndex(int i, Film f) {
+    // 正在放的不再算「待播」（不管是划到的、点的还是自动接上的）
+    if (Store.i.inQueue(f.id)) Store.i.dequeue(f.id);
     if (i >= seq.length) {
       // 往前走：把走过的都并进 seq，队列里的出队
       for (final x in shown.sublist(seq.length, i + 1)) {
@@ -166,14 +168,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   bool _onEnded(int i) {
+    final cur = i < shown.length ? shown[i].id : null;
+    if (cur != null && Store.i.inQueue(cur)) Store.i.dequeue(cur);
     final q = Store.i.queue;
     if (q.isEmpty) return false;
-    toast('接着播放队列里的：${q.first.title}');
-    feed.jumpTo(q.first.id, animate: true);
+    final next = q.first;
+    toast('接着播放待播：${next.title}');
+    playNow(next, animate: true);
     return true;
   }
 
-  void playNow(Film f) {
+  /// 马上放这部：挪到当前这部后面一格再跳过去（播过的也一样，不会跳回老位置）
+  void playNow(Film f, {bool animate = false}) {
     if (!started) return;
     final idx = seq.indexWhere((x) => x.id == f.id);
     if (idx >= 0) {
@@ -182,7 +188,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     Store.i.enqueue(f, next: true);
     _recompose();
-    WidgetsBinding.instance.addPostFrameCallback((_) => feed.jumpTo(f.id));
+    WidgetsBinding.instance.addPostFrameCallback((_) => feed.jumpTo(f.id, animate: animate));
   }
 
   Future<void> _checkLibrary() async {

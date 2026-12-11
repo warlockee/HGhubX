@@ -71,16 +71,18 @@ class Slot extends ChangeNotifier {
         return;
       }
       await c.setVolume(Store.i.muted ? 0 : 1);
-      // 续播：显式指定的起点优先，否则看观看历史（离结尾 3 秒以内的当没看过）
+      // 续播：显式指定的起点优先，否则看观看历史（快看完的——剩不到 10%，至少 5 秒、至多 1 分钟——从头放）
       final h = Store.i.histOf(film.id);
       final t = startTime ?? (h != null && h.ep == ep ? h.t : 0);
-      if (t > 1 && (duration <= 0 || t < duration - 3)) await c.seekTo(Duration(milliseconds: (t * 1000).round()));
+      final tail = duration > 0 ? math.max(5.0, math.min(duration * 0.1, 60.0)) : 0.0;
+      final from = t > 1 && (duration <= 0 || t < duration - tail) ? t : 0.0;
+      if (from > 0) await c.seekTo(Duration(milliseconds: (from * 1000).round()));
       c.addListener(_onTick);
       ready = true;
       error = null;
       _retries = 0;
       // 预加载的下一部还没真正看，不记历史；成为当前这部时再记
-      if (_active) Store.i.addHistory(film.id, ep, t > 1 ? t : 0, duration);
+      if (_active) Store.i.addHistory(film.id, ep, from, duration);
       if (_active && !startPaused) c.play();
       notifyListeners();
     } catch (e) {
@@ -189,8 +191,11 @@ class Slot extends ChangeNotifier {
     if (c == null || !ready) return;
     final d = duration;
     final t = s.clamp(0.0, d > 0 ? d : s).toDouble();
-    if (ended && t < d - 1) ended = false;
+    final replay = ended && t < d - 1;
+    if (replay) ended = false;
     await c.seekTo(Duration(milliseconds: (t * 1000).round()));
+    // 播完后拖进度条：从拖到的地方接着放
+    if (replay && _active) await c.play();
     notifyListeners();
   }
 
@@ -313,13 +318,20 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
     _navGen++;
     final i = widget.films.indexWhere((f) => f.id == id);
     if (i < 0 || !pages.hasClients) return;
-    if (i == index) {
-      slot?.play();
+    final at = pages.page?.round();
+    if (at == i) {
+      // 屏幕已经停在这一格（列表刚变过时可能这样）：PageView 不会再报翻页，手动切过去
+      if (i != index) {
+        _onPage(i);
+      } else {
+        slot?.play();
+      }
       return;
     }
-    if (pages.page?.round() == i) {
-      // 列表刚变过，目标正好排到了屏幕停着的位置：PageView 不会再报翻页，手动切过去
-      _onPage(i);
+    if (i == index) {
+      // 列表变过，index 已经跟着改了，但画面还停在旧位置：把画面挪过去
+      pages.jumpToPage(i);
+      slot?.play();
       return;
     }
     animate ? pages.animateToPage(i, duration: const Duration(milliseconds: 320), curve: Curves.easeOut) : pages.jumpToPage(i);
@@ -950,10 +962,10 @@ class _OverlayState extends State<_Overlay> {
           _railBtn(Icons.fullscreen_rounded, '全屏', () => feed._enterFull()),
         ]),
       ),
-      // 横向视频：画面下方给个「横屏观看」
+      // 横向视频：画面上方给个「横屏观看」（下方留给字幕）
       if (wide && feed.zoom <= 1.01)
         Align(
-          alignment: Alignment(0, 1 / c.value.aspectRatio * MediaQuery.sizeOf(context).width / MediaQuery.sizeOf(context).height + 0.12),
+          alignment: Alignment(0, -(1 / c.value.aspectRatio * MediaQuery.sizeOf(context).width / MediaQuery.sizeOf(context).height + 0.12)),
           child: GestureDetector(
             onTap: () => feed._enterFull(),
             child: _bubble('⤢ 横屏观看', 13),
