@@ -17,7 +17,7 @@ on:
         options: [both, windows, macos]
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.ref }}-${{ inputs.platforms }}
   cancel-in-progress: true
 
 env:
