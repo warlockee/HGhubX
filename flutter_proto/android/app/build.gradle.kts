@@ -1,3 +1,12 @@
+import java.util.Properties
+
+// 正式签名：用与现役应用同一套密钥（~/.hghubx，不在仓库里）。没有密钥时退回调试签名。
+val hgKeyDir = File(System.getProperty("user.home"), ".hghubx")
+val hgKeyProps = Properties().apply {
+    val f = File(hgKeyDir, "keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -29,11 +38,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hgKeyProps.isNotEmpty()) {
+            create("hg") {
+                storeFile = File(hgKeyDir, "release.keystore")
+                storePassword = hgKeyProps.getProperty("storePassword")
+                keyAlias = hgKeyProps.getProperty("keyAlias")
+                keyPassword = hgKeyProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("hg") ?: signingConfigs.getByName("debug")
         }
     }
 }
@@ -46,4 +64,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
 }

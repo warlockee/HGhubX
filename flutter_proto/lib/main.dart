@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
+import 'update.dart';
+
 const defaultServer = String.fromEnvironment('HG_SERVER', defaultValue: 'https://media.infer.ing');
 
 /* ───────────── 接口 ───────────── */
@@ -104,6 +106,7 @@ class _GateState extends State<Gate> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => Updater.check(context));
     SharedPreferences.getInstance().then((p) {
       final t = p.getString('token');
       setState(() {

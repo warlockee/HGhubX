@@ -117,6 +117,24 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - 已修：缓冲转圈出现时会挤窄进度条，现在给转圈固定留了位置。
 - 模拟器怎么起（无界面）：`emulator -avd hgflutter -no-window -no-audio -gpu swiftshader_indirect -no-snapshot`。用 `setsid nohup` 启动，会话断了也不会被杀掉。播放中 `uiautomator dump` 用不了，只能截图看。
 
+### 发布与应用内更新（2026-12-10 起）
+- 发布位置：get.infer.ing，和现役应用分开。
+  - 清单：`https://get.infer.ing/flutter/latest.json`
+  - 安装包：`https://get.infer.ing/releases/flutter/HGhubX-Flutter-x.y.z.apk`
+  - 服务器上的目录：`/data/hghubx-web/releases/flutter/`。nginx 路由在 `deploy/web/nginx.conf`，用 `deploy/web/deploy.sh` 部署。
+- 发版：`source ~/.hghubx-env && node scripts/android/release-flutter.mjs --bump patch --notes "……"`
+  - 脚本会自动：改 `pubspec.yaml` 的版本号 → 构建 → 校验包名、版本和正式签名 → 先传 APK 再原子替换清单 → 线上核对。
+  - 只保留最近 3 个安装包。
+  - 发完把 `flutter_proto/pubspec.yaml` 提交，提交信息写 "release(flutter): vX.Y.Z"。
+- 签名：用和现役应用同一套密钥（`~/.hghubx`），配置在 `android/app/build.gradle.kts`。以后发的新版都能直接覆盖安装。
+- 应用内更新（`lib/update.dart` 加 `MainActivity.kt`）：
+  - 每次启动都会去查清单。
+  - 有新版就弹窗，下载后核对大小和 sha256，再交给系统安装器。
+  - 第一次更新时，会引导用户打开「安装未知应用」权限。
+  - 清单里的 `minVersionCode` 可以强制更新。
+- 版本号规则和现役应用相同：versionCode = 主×1000000 + 次×1000 + 修订。
+- 已在模拟器上走通：从网站装 0.1.0 → 弹窗 → 下载并校验 → 开权限 → 系统安装 → 变成 0.1.1。
+
 ### 怎么跑
 
 ```bash
@@ -137,7 +155,7 @@ flutter build apk --release
 - [x] 用真实长片验证 HLS 按需转码时的跳转（见上面的实测结果）。
 - [ ] 真机上确认竖滑会不会偶尔弹回。
 - [ ] 往回滑时上一部从头播（播放器池只保留当前和下一部）。要不要记住播放位置，等真机体验后再决定。
-- [ ] release 签名：目前用的是调试签名。原型可以先单独装，不和现役应用冲突（包名不同）。
+- [x] 改用正式签名，发布到 get.infer.ing，加上应用内更新（见上）。
 - [ ] 在真机上和 1.3.6 对比：首帧时间、跳转时间、连续刷 10 分钟后的温度和耗电、内存。
 - [ ] 格式覆盖：mkv、webm、HEVC、AV1 在 ExoPlayer 下能否直接播放。不能的话由服务端转码兜底；或者换 `media_kit`（基于 libmpv，几乎支持所有格式，但包更大）。
 - [ ] 如果决定迁移，还要补：搜索、分类、待播队列、字幕、设备管理（管理员）、应用内更新、崩溃上报。
