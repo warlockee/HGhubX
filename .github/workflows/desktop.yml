@@ -39,6 +39,9 @@ jobs:
           V=$(sed -n 's/^version: *\([0-9.]*\)+.*/\1/p' pubspec.yaml)
           echo "pubspec: $V  输入: ${{ inputs.version }}"
           test "$V" = "${{ inputs.version }}"
+      # flutter-action 的安装脚本要 unzip，windows-latest 镜像里现在没有
+      - name: unzip
+        run: command -v unzip || choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
