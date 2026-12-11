@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 /**
  * 一条命令发桌面新版（Flutter，工程在 flutter_proto/，和安卓共用 pubspec.yaml 的版本号）：
- * 改版本号并提交推送 → 触发 GitHub Actions「Desktop (Flutter)」（.github/workflows/desktop.yml）构建
- * Windows 安装程序 + macOS zip / dmg → 下载产物、校验 → 传到 get.infer.ing → 原子更新 latest.json 的 windows / macos 键。
+ * 改版本号并提交推送 → 构建：Windows 安装程序在 GitHub Actions「Desktop (Flutter)」（.github/workflows/desktop.yml），
+ * macOS zip / dmg 默认在自己的 Mac（ssh 别名 mbp，跑 scripts/desktop/build-mac.sh，约 1.5 分钟，真机测硬件渲染），两边同时跑；
+ * Mac 连不上就自动改用 CI 构建 macOS → 下载产物、校验 → 传到 get.infer.ing → 原子更新 latest.json 的 windows / macos 键。
  * 已安装的桌面版查 https://get.infer.ing/latest.json，自己会提示更新。
  *
  *   node scripts/desktop/release.mjs --bump patch --notes "……"
  *   node scripts/desktop/release.mjs --dry-run              # 构建、下载、校验，不上传
  *   node scripts/desktop/release.mjs --run-id <id>          # 不重新构建，用那次 CI 的产物（版本号必须一致；没跑完会等，没分到机器的会重跑）
  * 其它：--version x.y.z  --notes-file <路径>  --min-version-code <n>  --platforms both|windows|macos  --host <ssh 别名，默认 alien-hub>
+ *       --mac-host <ssh 别名，默认 mbp>  --mac-ci（macOS 也用 CI 构建；用 --run-id 时默认就是这样）
  * 需要：gh（已登录，有 warlockee/HGhubX 的权限）、ssh 到 alien-hub。
  */
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, openSync, readSync, closeSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, openSync, readSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,6 +55,15 @@ const minVersionCode = Number(opt("--min-version-code") || 0);
 if (cmpVersion(version, cur) < 0) die(`新版本 ${version} 比当前 ${cur} 还低`);
 
 let runId = opt("--run-id");
+/* macOS 在哪构建：默认自己的 Mac；用 --run-id 接着发时默认用那次 CI 的 macOS 产物 */
+let macHost = platforms === "windows" || flag("--mac-ci") ? null : opt("--mac-host") || (runId ? null : "mbp");
+if (macHost && run("ssh", ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", macHost, "true"], { allowFail: true }).status !== 0) {
+  if (opt("--mac-host")) die(`连不上 ${macHost}`);
+  log(`连不上 ${macHost}，macOS 改用 CI 构建`);
+  macHost = null;
+}
+const ciPlatforms = macHost ? (platforms === "macos" ? null : "windows") : platforms;
+let buildSha;
 if (!runId) {
   if (git("rev-parse", "--abbrev-ref", "HEAD") !== "main") die("要在 main 分支上发版");
   if (git("status", "--porcelain", "--", "flutter_proto")) die("flutter_proto/ 有没提交的改动：CI 从仓库构建，先提交");
@@ -66,19 +77,40 @@ if (!runId) {
   run("git", ["fetch", "-q", "origin", "main"]);
   const head = git("rev-parse", "HEAD");
   if (head !== git("rev-parse", "origin/main")) die("本地 main 和 origin/main 不一致");
+  buildSha = head;
+}
+const macBuild = macHost ? startMacBuild(macHost, buildSha || JSON.parse(run("gh", ["run", "view", String(runId), "-R", REPO, "--json", "headSha"]).stdout).headSha) : null;
+if (!runId && ciPlatforms) {
 
   /* ——— 2. 触发 CI，等它跑完 ——— */
   const since = Date.now() - 5000;
-  run("gh", ["workflow", "run", "desktop.yml", "-R", REPO, "--ref", "main", "-f", `version=${version}`, "-f", `platforms=${platforms}`]);
+  run("gh", ["workflow", "run", "desktop.yml", "-R", REPO, "--ref", "main", "-f", `version=${version}`, "-f", `platforms=${ciPlatforms}`]);
   for (let i = 0; i < 30 && !runId; i++) {
     await sleep(4000);
     const runs = JSON.parse(run("gh", ["run", "list", "-R", REPO, "--workflow", "desktop.yml", "--limit", "10", "--json", "databaseId,headSha,createdAt,event"]).stdout);
-    runId = runs.find((r) => r.event === "workflow_dispatch" && r.headSha === head && Date.parse(r.createdAt) >= since)?.databaseId;
+    runId = runs.find((r) => r.event === "workflow_dispatch" && r.headSha === buildSha && Date.parse(r.createdAt) >= since)?.databaseId;
   }
   if (!runId) die("找不到刚触发的 CI");
-  log(`CI 在跑：https://github.com/${REPO}/actions/runs/${runId}（Windows 约 15 分钟，macOS 约 20 分钟）`);
+  log(`CI 在跑（${ciPlatforms}）：https://github.com/${REPO}/actions/runs/${runId}（Windows 约 5 分钟，macOS 约 7 分钟，不算排队）`);
 }
-await waitCi(runId);
+if (runId) await waitCi(runId);
+
+/* 在自己的 Mac 上构建 + 冒烟测试。输出直接写进日志文件（spawnSync 等 CI 时事件循环是堵住的，不能走管道） */
+function startMacBuild(h, sha) {
+  const logFile = join(tmpdir(), `hghubx-mac-${version}.log`);
+  const fd = openSync(logFile, "w");
+  const remote = [
+    "set -e",
+    `[ -d ~/hghubx-build/.git ] || git clone -q https://github.com/${REPO}.git ~/hghubx-build`,
+    "cd ~/hghubx-build",
+    "git fetch -q origin",
+    `git checkout -q --force --detach ${sha}`,
+    `exec scripts/desktop/build-mac.sh ${version} ~/hghubx-out/${version}`,
+  ].join("; ");
+  const child = spawn("ssh", ["-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", h, remote], { stdio: ["ignore", fd, fd] });
+  log(`macOS 在 ${h} 上构建（${sha.slice(0, 7)}，日志 ${logFile}）`);
+  return new Promise((res) => child.on("exit", (code) => { closeSync(fd); res({ code, logFile, host: h }); }));
+}
 
 /* 等 CI 跑完。GitHub 的 macOS 机器紧张时，任务会排队 15 分钟后以「没分到机器」失败（一步都没跑），
  * 这种只重跑失败的那一项，最多 3 次；真正的构建或测试失败直接停。用 --run-id 接着发时也走这里。 */
@@ -105,7 +137,14 @@ async function waitCi(id) {
 
 /* ——— 3. 下载产物、校验 ——— */
 const dl = mkdtempSync(join(tmpdir(), "hghubx-desk-"));
-run("gh", ["run", "download", String(runId), "-R", REPO, "-D", dl]);
+if (runId) run("gh", ["run", "download", String(runId), "-R", REPO, "-D", macHost ? join(dl, "windows") : dl, ...(macHost ? ["-n", "windows"] : [])]);
+if (macBuild) {
+  const { code, logFile, host: h } = await macBuild;
+  if (code !== 0) die(`${h} 上 macOS 构建或冒烟测试失败（退出码 ${code}），日志 ${logFile}：\n${readFileSync(logFile, "utf8").split("\n").slice(-20).join("\n")}`);
+  log(readFileSync(logFile, "utf8").match(/冒烟测试通过.*/)?.[0] || "macOS 冒烟测试通过");
+  mkdirSync(join(dl, "macos"), { recursive: true });
+  for (const n of [`HGhubX-${version}-macos.zip`, `HGhubX-${version}.dmg`]) run("scp", ["-q", `${h}:hghubx-out/${version}/${n}`, join(dl, "macos", n)]);
+}
 const files = {};
 const want = {
   windows: [`HGhubX-${version}-setup.exe`],
@@ -115,7 +154,7 @@ for (const [plat, names] of Object.entries(want)) {
   if (platforms !== "both" && platforms !== plat) continue;
   for (const n of names) {
     const p = join(dl, plat, n);
-    if (!existsSync(p)) die(`CI 产物里没有 ${plat}/${n}（版本号对不上？）`);
+    if (!existsSync(p)) die(`产物里没有 ${plat}/${n}（版本号对不上？）`);
     files[n] = { path: p, size: statSync(p).size, sha256: await sha256File(p) };
   }
 }
