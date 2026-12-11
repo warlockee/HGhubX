@@ -2,7 +2,7 @@
 // 从 video_player_media_kit 2.0.0（MIT）拷来改的：
 // - 没有声音输出设备时静音照放（audio-fallback-to-null），而不是卡住 / 报错
 // - 网络缓存：前向最多 150MB，断网重连
-// - 音频设备的报错不往上报（只是没声音，不该让整部片判成失败）
+// - 硬件解码、音频设备的报错不往上报（mpv 自己会换软件解码 / 静音照放，不该让整部片判成失败）
 ///
 /// This file is a part of media_kit (https://github.com/media-kit/media-kit).
 ///
@@ -28,6 +28,14 @@ import 'smoke.dart';
 /// * https://pub.dev/packages/media_kit
 /// * https://github.com/media-kit/media-kit
 ///
+/// mpv 会把一些能自己兜底的问题也当错误报出来：硬件解码开不了（没有显卡 / 显卡不支持这种编码 → 自动换软件解码）、
+/// 没有声音设备（→ 静音照放）。这些不能让整部片判成「无法加载」。
+bool _benign(String e) {
+  final s = e.toLowerCase();
+  return const ['audio', 'avhwdevicecontext', 'hwdec', 'hardware', 'd3d11', 'dxva', 'cuda', 'nvdec', 'vaapi', 'vdpau', 'videotoolbox', 'vulkan']
+      .any(s.contains);
+}
+
 class MediaKitVideoPlayer extends VideoPlayerPlatform {
   // The implementation uses [Player.hashCode] as texture ID.
   final _players = HashMap<int, Player>();
@@ -361,8 +369,7 @@ class MediaKitVideoPlayer extends VideoPlayerPlatform {
         player.stream.error.listen(
           (event) async {
             smokeReport('mpv error: $event');
-            // 音频设备相关的只是没声音，不算失败
-            if (event.contains('audio')) return;
+            if (_benign(event)) return;
             await completer.future;
             streamController.addError(
               PlatformException(
