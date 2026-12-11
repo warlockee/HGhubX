@@ -7,7 +7,7 @@
  *
  *   node scripts/desktop/release.mjs --bump patch --notes "……"
  *   node scripts/desktop/release.mjs --dry-run              # 构建、下载、校验，不上传
- *   node scripts/desktop/release.mjs --run-id <id>          # 不重新构建，用已经跑完的那次 CI 的产物（版本号必须一致）
+ *   node scripts/desktop/release.mjs --run-id <id>          # 不重新构建，用那次 CI 的产物（版本号必须一致；没跑完会等，没分到机器的会重跑）
  * 其它：--version x.y.z  --notes-file <路径>  --min-version-code <n>  --platforms both|windows|macos  --host <ssh 别名，默认 alien-hub>
  * 需要：gh（已登录，有 warlockee/HGhubX 的权限）、ssh 到 alien-hub。
  */
@@ -77,8 +77,30 @@ if (!runId) {
   }
   if (!runId) die("找不到刚触发的 CI");
   log(`CI 在跑：https://github.com/${REPO}/actions/runs/${runId}（Windows 约 15 分钟，macOS 约 20 分钟）`);
-  const w = run("gh", ["run", "watch", String(runId), "-R", REPO, "--exit-status", "--interval", "30"], { allowFail: true });
-  if (w.status !== 0) die(`CI 失败，看 https://github.com/${REPO}/actions/runs/${runId}`);
+}
+await waitCi(runId);
+
+/* 等 CI 跑完。GitHub 的 macOS 机器紧张时，任务会排队 15 分钟后以「没分到机器」失败（一步都没跑），
+ * 这种只重跑失败的那一项，最多 3 次；真正的构建或测试失败直接停。用 --run-id 接着发时也走这里。 */
+async function waitCi(id) {
+  const url = `https://github.com/${REPO}/actions/runs/${id}`;
+  for (let attempt = 0; ; attempt++) {
+    const w = run("gh", ["run", "watch", String(id), "-R", REPO, "--exit-status", "--interval", "30"], { allowFail: true });
+    if (w.status === 0) return;
+    const { jobs } = JSON.parse(run("gh", ["run", "view", String(id), "-R", REPO, "--json", "jobs"]).stdout);
+    const failed = jobs.filter((j) => j.conclusion && !["success", "skipped"].includes(j.conclusion));
+    if (!failed.length) die(`CI 失败，看 ${url}`);
+    const noRunner = (j) => {
+      if ((j.steps || []).length === 0) return true;
+      const r = run("gh", ["api", `repos/${REPO}/check-runs/${j.databaseId}/annotations`, "-q", ".[].message"], { allowFail: true });
+      return /not acquired by Runner/i.test(r.stdout || "");
+    };
+    if (!failed.every(noRunner)) die(`CI 失败（${failed.map((j) => j.name).join("、")}），看 ${url}`);
+    if (attempt >= 3) die(`GitHub 一直分不到机器（${failed.map((j) => j.name).join("、")}），已重试 3 次，过会儿用 --run-id ${id} 接着发`);
+    log(`${failed.map((j) => j.name).join("、")} 没分到 GitHub 的机器（排队超时），重跑这一项（第 ${attempt + 1} 次）`);
+    run("gh", ["run", "rerun", String(id), "-R", REPO, "--failed"]);
+    await sleep(15000);
+  }
 }
 
 /* ——— 3. 下载产物、校验 ——— */
