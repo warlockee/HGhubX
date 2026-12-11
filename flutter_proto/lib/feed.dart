@@ -130,9 +130,10 @@ class Slot extends ChangeNotifier {
     }
     // 播完：到结尾、或者在离结尾 2 秒内卡住超过 3 秒（有的片结尾时间戳不齐，播放器会停在那儿不报完成）
     final dur = duration;
-    if (!ended && dur > 0) {
+    if (!ended && dur > 0 && !v.hasError && error == null) {
       final pos = position;
-      final atEnd = v.isCompleted || (pos >= dur - 0.3 && !v.isPlaying && !v.isBuffering);
+      // isCompleted 在播完后往回跳时还会保持 true，所以也要看位置
+      final atEnd = (v.isCompleted && pos >= dur - 1) || (pos >= dur - 0.3 && !v.isPlaying && !v.isBuffering);
       if (v.position != _lastPos) {
         _lastPos = v.position;
         _stuckSince = now;
@@ -171,7 +172,8 @@ class Slot extends ChangeNotifier {
     startPaused = false;
     if (ended) {
       ended = false;
-      await c.seekTo(Duration.zero);
+      // 播完后又往回跳了：从跳到的位置接着放；还停在结尾才从头重播
+      if (position >= duration - 1) await c.seekTo(Duration.zero);
     }
     await c.play();
     notifyListeners();
@@ -293,7 +295,10 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
       final ni = widget.films.indexWhere((f) => f.id == cur);
       if (ni >= 0) {
         index = ni;
+        final g = _navGen;
         WidgetsBinding.instance.addPostFrameCallback((_) {
+          // 同一帧里已经有人要跳到别的片（片库「播放」），别再把它拉回来
+          if (g != _navGen) return;
           if (pages.hasClients && pages.page?.round() != ni) pages.jumpToPage(ni);
         });
       } else {
@@ -303,11 +308,18 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
     if (old.active != widget.active || !identical(old.films, widget.films)) _sync();
   }
 
+  int _navGen = 0;
   void _jumpTo(int id, {bool animate = false}) {
+    _navGen++;
     final i = widget.films.indexWhere((f) => f.id == id);
     if (i < 0 || !pages.hasClients) return;
     if (i == index) {
       slot?.play();
+      return;
+    }
+    if (pages.page?.round() == i) {
+      // 列表刚变过，目标正好排到了屏幕停着的位置：PageView 不会再报翻页，手动切过去
+      _onPage(i);
       return;
     }
     animate ? pages.animateToPage(i, duration: const Duration(milliseconds: 320), curve: Curves.easeOut) : pages.jumpToPage(i);
@@ -418,7 +430,7 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
     if (!_live || !mounted) return;
     if (o == 'landscape' && !fullscreen && slot?.ready == true) {
       _enterFull(auto: true);
-    } else if (o == 'portrait' && fullscreen && _autoFull) {
+    } else if (o == 'portrait' && fullscreen && _autoFull && !locked) {
       _exitFull();
     }
   }
@@ -466,14 +478,16 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
     final films = widget.films;
     final scrollLocked = locked || zoom > 1.01 || _pinching || fullscreen;
     return PopScope(
-      canPop: !fullscreen && !locked,
+      // 不在屏幕上（切到别的标签或上面盖了页面）时不拦返回键
+      canPop: !widget.active || (!fullscreen && !locked),
       onPopInvokedWithResult: (did, _) {
-        if (did) return;
-        if (fullscreen) {
-          _exitFull();
-          backConsumedAt = DateTime.now();
-        } else if (locked) {
+        if (did || !widget.active) return;
+        // 锁定时返回键什么都不做（全屏里也一样），免得锁着退回竖屏还滑不动
+        if (locked) {
           toast('操作已锁定 · 点右侧的锁解除');
+          backConsumedAt = DateTime.now();
+        } else if (fullscreen) {
+          _exitFull();
           backConsumedAt = DateTime.now();
         }
       },
@@ -836,7 +850,7 @@ class _OverlayState extends State<_Overlay> {
             Center(child: _ErrorCard(msg: s.error!, onRetry: s.retry))
           else if (!s.ready)
             const Center(child: CircularProgressIndicator())
-          else if (!playing && !_longPress)
+          else if (!playing && !_longPress && flash == null)
             IgnorePointer(child: Center(child: Icon(s.ended ? Icons.replay_rounded : Icons.play_arrow_rounded, size: 72, color: Colors.white.withValues(alpha: 0.75), shadows: _shadowIcon))),
           // 字幕
           if (subs?.ready == true)

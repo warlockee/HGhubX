@@ -150,6 +150,9 @@ class _LoginPageState extends State<LoginPage> {
                       return TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
                     }),
                   ],
+                  onChanged: (_) {
+                    if (err != null) setState(() => err = null);
+                  },
                   onSubmitted: (_) => submit(),
                   decoration: InputDecoration(
                     border: const OutlineInputBorder(),
@@ -243,6 +246,7 @@ class _ShellState extends State<Shell> {
         await Future<void>.delayed(Duration.zero);
         if (backJustConsumed) return;
         // 返回键：先回首页；在首页再按一次（3.5 秒内）退出
+        if (tab == 1 && (searchBack?.call() ?? false)) return;
         if (tab != 0) {
           setState(() => tab = 0);
           return;

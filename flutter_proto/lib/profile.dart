@@ -214,7 +214,7 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: st.setMuteOnStartup,
             ),
             _section('本地数据'),
-            ListTile(title: const Text('收藏和观看记录'), subtitle: Text('${st.favs.length} 部收藏 · ${st.history.length} 条观看记录 · 待播 ${st.queue.length} 部')),
+            ListTile(title: const Text('收藏和观看记录'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.pop(context), subtitle: Text('${st.favs.length} 部收藏 · ${st.history.length} 条观看记录 · 待播 ${st.queue.length} 部')),
             ListTile(
               title: const Text('清理缓存'),
               subtitle: const Text('清掉封面图片缓存；收藏、历史和登录都保留'),
@@ -250,8 +250,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       setState(() => checking = true);
                       final r = await Updater.check(context, manual: true);
                       if (mounted) setState(() => checking = false);
-                      if (r == UpdateResult.upToDate) toast('已经是最新版本');
-                      if (r == UpdateResult.failed) toast('检查更新失败，请检查网络');
+                      if (r == UpdateResult.upToDate) toast('已经是最新版本（$version）', d: const Duration(seconds: 3));
+                      if (r == UpdateResult.failed) toast('检查更新失败，请检查网络', d: const Duration(seconds: 3));
+                      if (r == UpdateResult.skipped) toast('正在检查更新，请稍候', d: const Duration(seconds: 3));
                     },
             ),
             ListTile(
@@ -368,7 +369,9 @@ class _DevicesPageState extends State<DevicesPage> {
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty), child: const Text('生成连接码')),
+            FilledButton(
+                onPressed: () => name.text.trim().isEmpty ? toast('先给设备起个名字') : Navigator.pop(ctx, true),
+                child: const Text('生成连接码')),
           ],
         ),
       ),

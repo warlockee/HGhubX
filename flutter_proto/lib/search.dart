@@ -14,6 +14,9 @@ class SearchPage extends StatefulWidget {
   State<SearchPage> createState() => _SearchPageState();
 }
 
+/// 返回键：在结果页先回到搜索首页（和左上角的箭头一样）。处理了返回 true
+bool Function()? searchBack;
+
 class _SearchPageState extends State<SearchPage> {
   final q = TextEditingController();
   List<({String name, int count})>? cats;
@@ -27,6 +30,20 @@ class _SearchPageState extends State<SearchPage> {
   void initState() {
     super.initState();
     _cats();
+    searchBack = () {
+      if (keyword == null) return false;
+      _leave();
+      return true;
+    };
+  }
+
+  void _leave() {
+    setState(() {
+      keyword = null;
+      err = null;
+      gen++;
+      q.clear();
+    });
   }
 
   Future<void> _cats() async {
@@ -40,6 +57,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   void dispose() {
+    searchBack = null;
     q.dispose();
     super.dispose();
   }
@@ -77,7 +95,15 @@ class _SearchPageState extends State<SearchPage> {
       });
       return fresh;
     } catch (e) {
-      if (g == gen && mounted) setState(() => err = '$e');
+      if (g == gen && mounted) {
+        setState(() => err = '$e');
+        // 断网恢复后自己重试，不用用户点「重试」
+        if (results.isEmpty) {
+          Future.delayed(const Duration(seconds: 5), () {
+            if (mounted && g == gen && err != null && keyword != null) search(keyword!);
+          });
+        }
+      }
       return const [];
     } finally {
       if (g == gen) loading = false;
@@ -95,10 +121,7 @@ class _SearchPageState extends State<SearchPage> {
           child: Row(children: [
             if (keyword != null)
               IconButton(
-                onPressed: () => setState(() {
-                  keyword = null;
-                  q.clear();
-                }),
+                onPressed: _leave,
                 icon: const Icon(Icons.arrow_back_rounded),
               ),
             Expanded(
