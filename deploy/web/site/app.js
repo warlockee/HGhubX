@@ -7,7 +7,7 @@ const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel"
 const root = document.documentElement;
 
 if (isAndroid) root.classList.add("show-android");
-else if (isIos) $("ios").hidden = false;
+else if (isIos) { root.classList.add("show-ios"); $("ios").hidden = false; }
 else root.classList.add("show-desktop");
 if (/MicroMessenger|\bQQ\//i.test(ua) && isAndroid) $("inapp").hidden = false;
 
@@ -46,32 +46,35 @@ function desk(manifest) {
   $("desk").hidden = false;
 }
 
-/** iOS 测试版：签名的 Ad Hoc 包在 iPhone 上直接点「安装」（itms-services），没登记的先「登记这台 iPhone」；
- *  还没签名时只有给 Sideloadly 用的 .ipa（要在电脑上装）。电脑上提示去 iPhone 的 Safari 打开。 */
+/** iOS 测试版。iPhone 上：①登记这台 iPhone ②安装（签名的 Ad Hoc 包，itms-services 链接）；
+ *  电脑上：提示用 iPhone 扫码在 Safari 打开；有未签名包时折叠一个 Sideloadly 备用方法。 */
 function ios(manifest) {
   const r = manifest.ios;
-  if (!r || !r.ipa || isAndroid) return;
-  const show = (id) => { $(id).hidden = false; };
-  if (r.signed && r.install) {
-    if (isIos) {
-      show("ios-signed-tip"); show("ios-enroll"); show("ios-enroll-help"); show("ios-install-help");
+  if (isAndroid) return;
+  $("ios").hidden = false;
+  if (!r || !r.ipa) return;
+  $("ios-none").hidden = true;
+  if (isIos) {
+    $("ios-phone").hidden = false;
+    if (r.signed && r.install) {
       const a = $("ios-install");
-      a.href = r.install; a.textContent = `安装 HGhubX v${r.version}`; a.hidden = false;
+      a.href = r.install; a.textContent = `安装 HGhubX v${r.version}`; a.removeAttribute("aria-disabled");
       const meta = $("ios-meta");
       meta.append(metaItem("版本", `v${r.version}`));
       if (r.size) meta.append(metaItem("大小", size(r.size)));
-    } else show("ios-pc-tip");
-  } else {
-    if (isIos) { show("ios-enroll"); show("ios-enroll-help"); }
+    } else {
+      $("ios-install-tip").textContent = "管理员登记好、出了第一个安装包后，回到这个页面点「安装」。";
+    }
+    return;
+  }
+  $("ios-pc").hidden = false;
+  if (!r.signed) {
     const a = $("ios-btn");
     a.href = new URL(r.ipa, new URL("latest.json", location.href)).href;
     a.setAttribute("download", `HGhubX-${r.version}-ios-unsigned.ipa`);
-    a.textContent = `下载 iOS 测试版 v${r.version}（.ipa）`;
-    show("ios-unsigned");
+    a.textContent = `下载 .ipa（v${r.version}，未签名）`;
+    $("ios-sideload").hidden = false;
   }
-  $("ios-none").hidden = true;
-  show("ios-test");
-  show("ios");
 }
 
 async function load() {

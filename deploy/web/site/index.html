@@ -47,6 +47,8 @@ details p{margin:8px 0 0;color:var(--mut);font-size:14px}
 .show-desktop .qrbox{display:block}
 .mobile-only{display:none}
 .show-android .mobile-only{display:block}
+.show-ios .android-only{display:none!important}
+.btn[aria-disabled=true]{background:#2c2f37;color:var(--mut);pointer-events:none}
 .err{color:#fca5a5}
 .btn2{display:block;width:100%;text-align:center;background:#22262e;color:var(--text);text-decoration:none;font-size:16px;font-weight:600;padding:13px 12px;border-radius:14px;margin-top:10px}
 .btn2:hover{background:#2a2f39}
@@ -62,7 +64,7 @@ footer{color:#6b7280;font-size:12.5px;text-align:center;margin-top:24px}
     <div class="logo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div>
     <h1>HGhubX</h1>
   </div>
-  <p class="sub">个人媒体库播放器 · 安卓 / Windows / macOS</p>
+  <p class="sub">个人媒体库播放器 · 安卓 / iPhone / Windows / macOS</p>
 
   <div id="inapp" class="card notice" hidden>
     <b>请先换到系统浏览器</b><br>微信、QQ 等应用里打开的页面不能直接下载安装包。点右上角「⋯」，选择「在浏览器打开」，再点下面的下载按钮。
@@ -78,10 +80,42 @@ footer{color:#6b7280;font-size:12.5px;text-align:center;margin-top:24px}
     <details><summary>以前装过旧的电脑版</summary><p>直接装新版即可，第一次打开会自动带过来登录状态、收藏和观看记录。确认新版正常后，可以把旧版卸载。</p></details>
   </section>
 
-  <section class="card" id="dl" aria-live="polite">
+  <section class="card android-only" id="dl" aria-live="polite">
     <div id="state" class="sub" style="margin:0;text-align:center">正在读取最新版本…</div>
     <a id="btn" class="btn" href="#" aria-disabled="true" hidden>下载安卓版</a>
     <div id="meta" class="meta" hidden></div>
+  </section>
+
+  <section class="card" id="ios" hidden>
+    <h2>iPhone / iPad <span style="font-weight:400;color:var(--mut);font-size:14px">测试版</span></h2>
+    <p id="ios-none" style="margin:0;color:var(--mut);font-size:15px">iPhone 版还没好，好了会在这里通知。</p>
+    <!-- 在 iPhone 上看到的：两步 -->
+    <div id="ios-phone" hidden>
+      <ol class="steps" style="margin-top:4px">
+        <li><b>登记这台 iPhone（只要一次）</b><span>点下面的按钮 → 提示下载配置描述文件时点「允许」→ 打开「设置」，最上面点「已下载描述文件」→「安装」，输入锁屏密码 → 自动跳回「已收到」页面。然后告诉管理员你登记了。</span></li>
+      </ol>
+      <a id="ios-enroll" class="btn2" href="/ios/enroll.mobileconfig" style="margin-bottom:16px">登记这台 iPhone</a>
+      <ol class="steps" style="counter-reset:s 1">
+        <li><b>安装</b><span id="ios-install-tip">管理员登记好、出了新安装包后，回到这个页面点「安装」。</span></li>
+      </ol>
+      <a id="ios-install" class="btn" href="#" aria-disabled="true">还没有可以安装的版本</a>
+      <div id="ios-meta" class="meta"></div>
+      <details style="margin-top:12px"><summary>点了「安装」没反应 / 提示「无法安装」</summary><p>只能在 iPhone 自带的 Safari 里点（微信、QQ、Chrome 里装不了）。提示「无法安装」说明这台 iPhone 还没进这一版的安装包：先登记，等管理员出新包。点安装后回到桌面能看到 HGhubX 图标在下载。</p></details>
+      <details><summary>登记时系统说描述文件没装上</summary><p>正常。这个描述文件只用来读设备号，读完就结束，手机上不会留下任何东西。只要最后跳到了「已收到」页面就行。</p></details>
+    </div>
+    <!-- 在电脑上看到的：去 iPhone 上打开 -->
+    <div id="ios-pc" hidden>
+      <p style="margin:0;color:var(--mut);font-size:15px">用 <b style="color:var(--text)">iPhone 相机扫下面的二维码</b>，在 <b style="color:var(--text)">Safari</b> 里打开本页，按提示「登记这台 iPhone」，管理员登记好后在同一页面点「安装」。</p>
+      <details id="ios-sideload" style="margin-top:12px" hidden><summary>备用：在电脑上用 Sideloadly 装</summary>
+        <p>不想登记的话，可以下载未签名的安装包，用 Sideloadly 以你自己的 Apple ID 签名后装到 iPhone（要数据线；普通 Apple ID 签的 7 天后要重装）。</p>
+        <a id="ios-btn" class="btn2" href="#">下载 .ipa</a>
+        <ol style="margin:8px 0 0;padding-left:20px;color:var(--mut);font-size:14px;line-height:1.7">
+          <li>到 sideloadly.io 下载安装 Sideloadly；用数据线连上 iPhone，手机上点「信任此电脑」。</li>
+          <li>打开 Sideloadly，把 .ipa 拖进去，填你的 Apple ID，点 Start。</li>
+          <li>iPhone 上到「设置 → 通用 → VPN 与设备管理」信任你的 Apple ID；iOS 16 以上还要在「设置 → 隐私与安全性」打开「开发者模式」并重启。</li>
+        </ol>
+      </details>
+    </div>
   </section>
 
   <section class="card qrbox" id="qrbox">
@@ -90,42 +124,14 @@ footer{color:#6b7280;font-size:12.5px;text-align:center;margin-top:24px}
     <div class="sub" style="margin:0">用手机相机或浏览器扫一扫，在手机上打开本页</div>
   </section>
 
-  <section class="card" id="ios" hidden>
-    <h2>iPhone / iPad</h2>
-    <p id="ios-none" style="margin:0;color:var(--mut);font-size:15px">目前只有<b style="color:var(--text)">安卓版</b>，iPhone 暂时装不了。请用安卓手机打开这个网址下载；iOS 版以后做好了会在这里通知。</p>
-    <div id="ios-test" hidden>
-      <p id="ios-signed-tip" style="margin:0 0 12px;color:var(--mut);font-size:15px" hidden><b style="color:var(--text)">测试版</b>：只有登记过的 iPhone 能装。第一次用先点<b style="color:var(--text)">「登记这台 iPhone」</b>，等管理员登记好再回来点「安装」。</p>
-      <p id="ios-pc-tip" style="margin:0 0 12px;color:var(--mut);font-size:15px" hidden>请用 <b style="color:var(--text)">iPhone 自带的 Safari</b> 打开这个网址（扫下面的二维码），在手机上登记和安装。</p>
-      <a id="ios-install" class="btn" href="#" hidden>安装 HGhubX</a>
-      <div id="ios-meta" class="meta"></div>
-      <a id="ios-enroll" class="btn2" href="/ios/enroll.mobileconfig" hidden>登记这台 iPhone</a>
-      <details id="ios-enroll-help" style="margin-top:12px" hidden><summary>登记怎么操作</summary><ol style="margin:8px 0 0;padding-left:20px;color:var(--mut);font-size:14px;line-height:1.7">
-        <li>点「登记这台 iPhone」，提示「此网站正尝试下载一个配置描述文件」时点「允许」。</li>
-        <li>打开「设置」，最上面点「已下载描述文件」→「安装」，输入锁屏密码。</li>
-        <li>会自动跳回一个「已收到」的页面，就完成了。手机上不会留下这个描述文件。</li>
-        <li>告诉管理员你登记了。管理员登记好、出了新包以后，回到这里点「安装」。</li>
-      </ol></details>
-      <details id="ios-install-help" style="margin-top:4px" hidden><summary>点了「安装」没反应 / 提示无法安装</summary><p>只能用 Safari 打开（微信、QQ 里的浏览器装不了）。提示「无法安装」说明这台 iPhone 还没登记进这一版的安装包：先登记，等管理员出新包。装好后在桌面找 HGhubX 图标，安装过程中可以回到桌面看进度。</p></details>
-      <div id="ios-unsigned" hidden>
-        <p style="margin:0 0 12px;color:var(--mut);font-size:15px"><b style="color:var(--text)">测试版</b>：还没有苹果签名，手机上点了装不上，要<b style="color:var(--text)">在电脑上</b>用 Sideloadly 装到 iPhone。</p>
-        <a id="ios-btn" class="btn2" href="#">下载 iOS 测试版（.ipa）</a>
-        <details style="margin-top:12px"><summary>怎么装到 iPhone（电脑上操作）</summary><ol style="margin:8px 0 0;padding-left:20px;color:var(--mut);font-size:14px;line-height:1.7">
-          <li>电脑（Mac 或 Windows）上下载上面的 .ipa，再到 sideloadly.io 下载安装 Sideloadly。</li>
-          <li>用数据线把 iPhone 连上电脑，手机上点「信任此电脑」。</li>
-          <li>打开 Sideloadly，把 .ipa 拖进去，填你的 Apple ID，点 Start。</li>
-          <li>装好后在 iPhone 的「设置 → 通用 → VPN 与设备管理」里信任你的 Apple ID；iOS 16 以上还要在「设置 → 隐私与安全性」里打开「开发者模式」并重启。</li>
-        </ol><p style="margin:8px 0 0">付费开发者账号签的能用一年；普通 Apple ID 签的 7 天后打不开，要用 Sideloadly 重新装一次。</p></details>
-      </div>
-    </div>
-  </section>
 
-  <section class="card" id="notes-card" hidden>
+  <section class="card android-only" id="notes-card" hidden>
     <h2>更新说明</h2>
     <p class="notes" id="notes"></p>
   </section>
 
-  <section class="card">
-    <h2>怎么安装（三步）</h2>
+  <section class="card android-only">
+    <h2>怎么安装安卓版（三步）</h2>
     <ol class="steps">
       <li><b>下载</b><span>点上面的「下载安卓版」，等文件下载完（建议连 Wi-Fi）。</span></li>
       <li><b>允许「安装未知应用」</b><span>第一次安装时，手机会提示「出于安全考虑，不允许安装未知来源应用」。点「设置」，给你正在用的浏览器（或「文件」）打开「允许安装应用」开关，再返回。</span></li>
@@ -134,8 +140,8 @@ footer{color:#6b7280;font-size:12.5px;text-align:center;margin-top:24px}
     <p style="margin:14px 0 0;color:var(--mut);font-size:14px">已经装过的：<b style="color:var(--text)">不用再来这里</b>。应用打开后会自己检查新版本，在应用里点「立即更新」就行。</p>
   </section>
 
-  <section class="card">
-    <h2>常见提示怎么办</h2>
+  <section class="card android-only">
+    <h2>安卓版常见提示怎么办</h2>
     <details><summary>提示「应用未安装」或「解析软件包时出现问题」</summary><p>多半是下载没下完整。删掉下载的文件，换到 Wi-Fi 再下载一次；也可以对照下面的 SHA-256 校验。</p></details>
     <details><summary>提示「此应用可能有害」或 Play 保护机制拦截</summary><p>安装包没有上架应用商店，系统会这样提醒。确认是从本页下载的，点「更多详情」→「仍然安装」。</p></details>
     <details><summary>找不到「安装未知应用」开关</summary><p>到「设置 → 应用 → 特殊应用权限 → 安装未知应用」，找到刚才下载用的浏览器，打开「允许来自此来源」。不同品牌手机叫法略有不同。</p></details>
@@ -143,7 +149,7 @@ footer{color:#6b7280;font-size:12.5px;text-align:center;margin-top:24px}
     <details><summary>下载到一半断了</summary><p>重新点下载即可，浏览器一般会接着下。</p></details>
   </section>
 
-  <section class="card" id="sha-card" hidden>
+  <section class="card android-only" id="sha-card" hidden>
     <div class="row"><h2 style="margin:0">安装包校验</h2><button class="link" id="copy" type="button">复制</button></div>
     <div style="color:var(--mut);font-size:13.5px;margin-top:4px">SHA-256（想核对文件是否完整时用）</div>
     <div class="hash" id="sha"></div>
