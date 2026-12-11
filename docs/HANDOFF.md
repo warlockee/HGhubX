@@ -94,6 +94,12 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 
 ## 4. 安卓 Flutter 版（`flutter_proto/`，1.4.0 起）
 
+**现状（2026-12-11）**：**1.4.1 已发布**到 `get.infer.ing/latest.json`，1.3.6 用户会收到应用内更新提示。
+- 1.4.0 也发出去过约 20 分钟，有打包问题：插件自带的 x86_64 / armeabi-v7a 小库进了包，支持这些架构的设备会按那个架构安装，找不到 libflutter.so，一打开就闪退。arm64 手机不受影响，1.3.6 本来就只支持 arm64。1.4.1 只打 arm64（`build.gradle.kts` 按 `target-platform` 去掉其他架构），`release.mjs` 也加了检查。
+- 发布前做了：定向测试（真实服务器，覆盖升级、长片拖动、连刷、内存）；盲测 9 轮，覆盖新手、待播队列、管理员、磨人、字幕、日常，全部通过。待播队列测了 4 轮才过，过程中重写了首页播放顺序模型，见 `home.dart` 顶部注释。
+- 最后用模拟器走了真实升级路径：1.3.6 → 应用内提示 → 下载、校验 → 开安装权限 → 系统安装 → 1.4.1，免输码，收藏和历史都在，续播位置对。
+- 机器限制：`user.slice` 内存上限 6.5GB。模拟器约 3.7GB（跑 arm64 正式包时更多），gradle 守护进程约 2.3GB，同时开会被内核 OOM 杀掉，systemd 还会把整个 tmux 窗格一起停掉。构建完先 `./gradlew --stop`；被 OOM 过的 tmux 窗口别再用，新开一个。
+
 **为什么换**：原型在真机上流畅度明显好于 WebView 版（用户 2026-12-10 确认）。服务端不用改。
 
 ### 结构（`lib/`）
@@ -122,6 +128,7 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - 应用内更新查 `https://get.infer.ing/latest.json`（和旧版同一个清单），所以 1.3.6 用户会被提示更新到 1.4.0。
 
 ### 测试
+- 发版：`node scripts/android/release.mjs --bump patch --notes-file …`。发完提交 `flutter_proto/pubspec.yaml`。
 - 测试包（连本机合成测试服务器）：`flutter build apk --debug --target-platform android-x64 --dart-define=HG_SERVER=http://10.0.2.2:18080`；`node scripts/android/test-server.mjs --port 18080`（连接码在 `/tmp/hg-test-server.json`）。
 - 模拟器：`emulator -avd hgflutter`（5554）和 `hgflutter2 -port 5556`，都放在 tmux `hgdev` 里起。`scripts/android/ui.sh` 照常用（包名同一个）。
 - 模拟器镜像是 google_apis，`adb root` 可以看 `/data/data/com.hghubx.app`。

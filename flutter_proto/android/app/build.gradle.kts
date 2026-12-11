@@ -56,6 +56,12 @@ android {
     }
 }
 
+// 只打 arm64 时（发版脚本用 --target-platform android-arm64），把插件自带的其他架构小库也去掉。
+// 要是留着，支持这些架构的设备会按它们来装，却找不到对应的 libflutter.so，一打开就闪退（1.4.0 的问题）
+if (project.findProperty("target-platform") == "android-arm64") {
+    android.packaging.jniLibs.excludes += listOf("lib/armeabi-v7a/**", "lib/x86_64/**", "lib/x86/**")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

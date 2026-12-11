@@ -71,6 +71,12 @@ const b = parseBadging(run(bt("aapt"), ["dump", "badging", built]).stdout);
 if (b.name !== PKG) die(`包名不对：${b.name}`);
 if (b.versionName !== version || b.versionCode !== versionCode) die(`APK 里的版本 ${b.versionName}/${b.versionCode} 与期望 ${version}/${versionCode} 不符`);
 if (b.debuggable) die("这是 debuggable 的包，不能发布");
+// 原生库：每个架构目录都得有 libflutter.so，否则装在那种设备上一打开就闪退（1.4.0 踩过）
+const libs = run("unzip", ["-Z1", built]).stdout.split("\n").filter((l) => l.startsWith("lib/"));
+const abis = [...new Set(libs.map((l) => l.split("/")[1]))];
+const broken = abis.filter((a) => !libs.includes(`lib/${a}/libflutter.so`));
+if (broken.length) die(`这些架构缺 libflutter.so：${broken.join(", ")}（检查 build.gradle.kts 的 abiFilters）`);
+if (abis.join() !== "arm64-v8a") die(`原生库架构应只有 arm64-v8a，实际是 ${abis.join(", ")}`);
 const outDir = join(root, "release-out"); mkdirSync(outDir, { recursive: true });
 const name = `HGhubX-${version}.apk`, apk = join(outDir, name);
 copyFileSync(built, apk);
