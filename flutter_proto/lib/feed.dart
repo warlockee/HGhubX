@@ -13,6 +13,7 @@ import 'package:video_player/video_player.dart';
 import 'api.dart';
 import 'native.dart';
 import 'desktop/player.dart';
+import 'desktop/smoke.dart';
 import 'desktop/theme.dart';
 import 'store.dart';
 import 'subtitles.dart';
@@ -93,6 +94,7 @@ class Slot extends ChangeNotifier {
     } catch (e) {
       if (_disposed) return;
       debugPrint('play ${film.id} failed: $e');
+      smokeReport('play ${film.id} failed: $e');
       error = e is ApiError ? e.msg : '视频暂时无法加载';
       notifyListeners();
       _scheduleRetry();
@@ -129,6 +131,7 @@ class Slot extends ChangeNotifier {
     final fatal = v.hasError && !(v.errorDescription ?? '').contains('audio device');
     if (fatal && error == null) {
       debugPrint('player ${film.id} error: ${v.errorDescription}');
+      smokeReport('player ${film.id} error: ${v.errorDescription}');
       _resumeAt = _lastSeek ?? (position > 0 ? position : _resumeAt);
       error = '视频暂时无法加载';
       ready = false;

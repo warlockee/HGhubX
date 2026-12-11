@@ -17,6 +17,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import 'smoke.dart';
+
 // https://github.com/dart-lang/linter/issues/1381
 // ignore_for_file: close_sinks
 
@@ -126,6 +128,7 @@ class MediaKitVideoPlayer extends VideoPlayerPlatform {
         break;
     }
 
+    smokeReport('open $resource');
     await player.open(
       Media(
         resource,
@@ -357,6 +360,7 @@ class MediaKitVideoPlayer extends VideoPlayerPlatform {
       streamSubscriptions.add(
         player.stream.error.listen(
           (event) async {
+            smokeReport('mpv error: $event');
             // 音频设备相关的只是没声音，不算失败
             if (event.contains('audio')) return;
             await completer.future;
