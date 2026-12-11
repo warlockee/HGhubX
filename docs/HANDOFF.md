@@ -169,7 +169,7 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - 冒烟模式（`lib/desktop/smoke.dart`，只在设置 `HGHUBX_SMOKE_*` 环境变量时生效）：自动登录测试服务器，放起来后写报告；CI 里配合 `test-server.mjs --quick --info`。
 
 ### 发版
-`node scripts/desktop/release.mjs --bump minor --notes-file …`：改 `pubspec.yaml` 版本并提交推送 → 触发 `.github/workflows/desktop.yml`（只手动触发；Windows 约 6 分钟，macOS 约 7 分钟，各自带冒烟测试：装好、打开、20 秒后还在运行、截图）→ 下载产物校验 → 传到 `get.infer.ing/releases/` → 改 `latest.json` 的 `windows` / `macos`（`release-lib.mjs` 的 `desktopEntries`；安卓发版脚本会原样保留这两个键）。`--dry-run` 不上传；`--run-id` 复用某次 CI（没跑完会等）。GitHub 的 macOS 机器紧张时任务会排队 15 分钟后「没分到机器」失败，脚本会自动只重跑那一项，最多 3 次；真的构建或测试失败才停。安卓和桌面共用版本号。
+`node scripts/desktop/release.mjs --bump minor --notes-file …`：改 `pubspec.yaml` 版本并提交推送 → Windows 在 `.github/workflows/desktop.yml` 构建（只手动触发，约 5 分钟，带冒烟测试），**macOS 同时在自己的 MacBook Pro 上构建**（ssh 别名 `mbp`，M1 Max；在单独的克隆 `~/hghubx-build` 里跑 `scripts/desktop/build-mac.sh`，产物在 `~/hghubx-out/<版本>`，约 1.5 分钟；冒烟测试用 bundle id `com.hghubx.smoke` 的副本，和真装的数据分开，要求真机硬件渲染正常；测试时那台 Mac 屏幕上会弹出窗口半分钟）。mbp 连不上会自动改用 CI 构建 macOS；`--mac-ci` 强制用 CI→ 下载产物校验 → 传到 `get.infer.ing/releases/` → 改 `latest.json` 的 `windows` / `macos`（`release-lib.mjs` 的 `desktopEntries`；安卓发版脚本会原样保留这两个键）。`--dry-run` 不上传；`--run-id` 复用某次 CI（没跑完会等）。GitHub 的 macOS 机器紧张时任务会排队 15 分钟后「没分到机器」失败，脚本会自动只重跑那一项，最多 3 次；真的构建或测试失败才停。安卓和桌面共用版本号。
 下载页（`deploy/web/site`）在电脑上显示「电脑版」：按系统放主按钮，macOS 给 dmg（清单里 `macos.dmg`）。
 
 ### 本机测试（Linux 构建，界面和 Win/mac 一样）
