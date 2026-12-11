@@ -81,7 +81,7 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - [ ] HLS 跳到目标分片前还有约 1 秒的网络和调度延迟。
 - [ ] `copy` 模式的 HLS 仍然是顺序生成。
 - [ ] 小问题：设置页措辞、设备列表换行、搜索结果卡片缺片长、`home-queue` 测试偶尔不稳定。
-- [ ] iOS 版：没有 Xcode，被卡住。
+- [ ] iOS 版：见第 6 节。现在只有未签名测试包（Sideloadly 装）；等 App Store Connect API key 放到 mbp 后改成签名的 Ad Hoc 包。
 - [ ] 服务器的转码缓存已经达到 20GB 上限，会自动淘汰最久没看的；需要时可以调大。
 - [ ] 提醒：撤销以前在聊天里出现过的 Cloudflare API token。
 
@@ -143,7 +143,6 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - [ ] 真机上确认竖滑会不会偶尔弹回（模拟器上 18 次里有 1 次）。
 - [ ] 往回滑时上一部从头播？现在会按观看历史续播，等真机体验再定。
 - [ ] 格式覆盖：webm、AV1 等 ExoPlayer 放不了的，服务端已经转码兜底；真机上再确认。
-- [ ] iOS 需要 Xcode（可以用 GitHub Actions 的 macOS 机器）。
 
 ## 5. 桌面 Flutter 版（Windows + macOS，同一个 `flutter_proto/`，2026-12-11 起）
 
@@ -180,3 +179,11 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 ### TODO
 - [ ] 真机（Windows、Mac）上过一遍：播放、快捷键、滚轮、全屏、更新、从旧版迁移。
 - [ ] 旧版桌面端的「内置 NAS（本机媒体文件夹）」没有移植，等用户说要不要。
+
+## 6. iOS 版（同一个 `flutter_proto/`，2026-12-11 起）
+- 在 mbp 上构建（Xcode 27）。bundle id `com.hghubx.app`，和桌面共用版本号。
+- 和安卓的差别：转屏用 `SystemChrome.setPreferredOrientations`、震动用 `HapticFeedback`；手机实际朝向（横过来自动全屏）由 `ios/Runner/AppDelegate.swift` 的 `HGNative` 通过 `hghubx/native` 通道报 `physical`。装 APK、旧版数据迁移、退出原因这些安卓专用的在 iOS 上不调。
+- iOS 上 `Platform.environment` 是空的：冒烟测试的服务器地址和连接码用 `--dart-define` 编进去（`lib/desktop/smoke.dart`）。`scripts/ios/sim-smoke.sh` 在 mbp 的模拟器里跑：登录、放视频、截图。
+- 发布：现在是**未签名测试包**。`node scripts/ios/release-unsigned.mjs` → mbp 上 `scripts/ios/build-ipa.sh` → `releases/HGhubX-x.y.z-ios-unsigned.ipa`，`latest.json` 的 `ios` 键 `signed: false`；下载页 iPhone 卡片显示下载和 Sideloadly 步骤（电脑上也显示）。手机上不能直接装。
+- 下一步（用户已买开发者账号，用户不多 → Ad Hoc）：要 App Store Connect API key（Admin，.p8 放 mbp 的 `~/.appstoreconnect/private_keys/`）+ Key ID + Issuer ID；然后做设备登记页（mobileconfig 取 UDID）、Ad Hoc 签名、`itms-services` 安装链接、应用内更新提示；同一账号给 dmg 签名公证（Developer ID 证书只有账号持有人能建）。
+- 还没在真 iPhone 上试过（模拟器没有陀螺仪，横屏自动全屏没测）。
