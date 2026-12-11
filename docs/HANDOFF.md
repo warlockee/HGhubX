@@ -163,6 +163,10 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - Windows 安装到 `%LOCALAPPDATA%\Programs\HGhubX`（不要管理员）。安装程序会静默卸掉旧的 Tauri 版（不带 `/DELETEAPPDATA`，数据留给迁移）。
 - macOS：不开沙盒（要读旧版数据、自己替换 .app），bundle id `com.hghubx.app`，最低 macOS 12，通用二进制。没有开发者证书，只做临时签名：第一次打开要右键→打开（下载页写了）；应用内更新下的文件没有隔离标记，之后不会再拦。
 - Windows 没有代码签名证书：SmartScreen 第一次会提示「更多信息 → 仍要运行」。
+- 播放器踩过的坑（都由 CI 冒烟测试抓到）：
+  - 没显卡 / 显卡不支持某种编码时 mpv 报「Failed to allocate AVHWDeviceContext」，它自己会换软件解码，但 media_kit 当错误报出来 → `mpv_backend.dart` 的 `_benign` 过滤掉（还有音频设备）。
+  - macOS 给不出 OpenGL 像素格式（虚拟机）时 media_kit 建硬件纹理会直接崩 → 第一次放视频前写 `hwaccel_trying` 标记，放起来后写 `hwaccel_ok`；启动时标记还在就写 `hwaccel_off`，以后用软件渲染。
+- 冒烟模式（`lib/desktop/smoke.dart`，只在设置 `HGHUBX_SMOKE_*` 环境变量时生效）：自动登录测试服务器，放起来后写报告；CI 里配合 `test-server.mjs --quick --info`。
 
 ### 发版
 `node scripts/desktop/release.mjs --bump minor --notes-file …`：改 `pubspec.yaml` 版本并提交推送 → 触发 `.github/workflows/desktop.yml`（只手动触发；Windows 约 6 分钟，macOS 约 7 分钟，各自带冒烟测试：装好、打开、20 秒后还在运行、截图）→ 下载产物校验 → 传到 `get.infer.ing/releases/` → 改 `latest.json` 的 `windows` / `macos`（`release-lib.mjs` 的 `desktopEntries`；安卓发版脚本会原样保留这两个键）。`--dry-run` 不上传；`--run-id` 复用已跑完的 CI。安卓和桌面共用版本号。
