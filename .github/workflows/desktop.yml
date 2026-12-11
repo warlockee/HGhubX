@@ -178,6 +178,12 @@ jobs:
           screencapture -x smoke/macos-play.png || true
           cat smoke/play.txt
           grep -q '^playing' smoke/play.txt
+      - name: 收集崩溃报告
+        if: always()
+        run: |
+          mkdir -p smoke
+          cp ~/Library/Logs/DiagnosticReports/HGhubX* smoke/ 2>/dev/null || true
+          ls smoke
       - uses: actions/upload-artifact@v7
         if: always()
         with:
