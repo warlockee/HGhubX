@@ -7,7 +7,6 @@
  *   asc.mjs cert <DISTRIBUTION|DEVELOPER_ID_APPLICATION>  新建证书：本机生成私钥和 CSR → 提交 → 私钥和证书导入签名钥匙串
  *   asc.mjs bundle <com.x.y> <名字>                       注册 App ID（已有就只把名字改对），打印 id
  *   asc.mjs bundle-delete <com.x.y>                       删掉 App ID（连同用它的描述文件）
- *   asc.mjs cert-revoke <证书 id>                         吊销一张证书（在签名钥匙串里的拒绝吊销）
  *   asc.mjs device <名字> <UDID>                          登记 iPhone（已有就跳过）
  *   asc.mjs devices                                       列出已登记的设备
  *   asc.mjs adhoc <com.x.y> <输出.mobileprovision>        用全部已登记设备 + DISTRIBUTION 证书生成 Ad Hoc 描述文件（旧的同名的先删）
@@ -91,17 +90,6 @@ if (cmd === "get") {
   }
   const r = await api("POST", "/v1/bundleIds", { data: { type: "bundleIds", attributes: { identifier: ident, name, platform: "IOS" } } });
   console.log(r.data.id);
-} else if (cmd === "cert-revoke") {
-  // 只吊销钥匙串里没有私钥的那张（有私钥的是在用的，吊销了已签的 Mac 版可能打不开）
-  const [id] = a;
-  const c = (await api("GET", `/v1/certificates/${id}`)).data;
-  const serial = c.attributes.serialNumber.toUpperCase();
-  const pem = sh("security", ["find-certificate", "-a", "-p", KC]);
-  const inKc = pem.split("-----END CERTIFICATE-----").filter((p) => p.includes("BEGIN")).some((p) =>
-    sh("openssl", ["x509", "-noout", "-serial"], { input: p + "-----END CERTIFICATE-----\n" }).trim().toUpperCase() === `SERIAL=${serial}`);
-  if (inKc) throw new Error(`${id} 在签名钥匙串里，是在用的，不吊销`);
-  await api("DELETE", `/v1/certificates/${id}`);
-  console.log(`已吊销 ${id}（${c.attributes.name}，序列号 ${serial}）`);
 } else if (cmd === "bundle-delete") {
   const got = await api("GET", `/v1/bundleIds?filter[identifier]=${encodeURIComponent(a[0])}`);
   for (const d of got.data.filter((d) => d.attributes.identifier === a[0])) {
