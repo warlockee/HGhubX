@@ -18,7 +18,7 @@ fi
 
 echo "· 同步文件"
 ssh "$HOST" "mkdir -p $REMOTE/nas-backend.new && rm -rf $REMOTE/nas-backend.new/*"
-scp -q nas-backend/*.mjs nas-backend/*.py nas-backend/Dockerfile nas-backend/.dockerignore "$HOST:$REMOTE/nas-backend.new/"
+scp -q nas-backend/*.mjs nas-backend/*.py nas-backend/docker-entrypoint.sh nas-backend/Dockerfile nas-backend/.dockerignore "$HOST:$REMOTE/nas-backend.new/"
 
 ssh "$HOST" bash -s <<REMOTE_EOF
 set -euo pipefail

@@ -911,7 +911,7 @@ if (CODES_FILE && listDevices(CODES_FILE).filter((d) => !d.revoked).length === 0
   const pub = envOf("PUBLIC_URL") || "";
   console.log(`\n${bar}\n  还没有设备，已创建第一个管理员设备。\n\n      连接码：${formatCode(code)}\n\n  最方便：在局域网里用浏览器打开  http://<这台机器的 IP>:<端口>/setup\n  用手机扫页面上的二维码。` +
     (pub ? `\n  或者在 App 首屏粘贴：${joinLink(pub, code)}` : "") +
-    `\n  忘了这个码：docker compose exec hazel node codes.mjs show 管理员\n${bar}\n`);
+    `\n  忘了这个码：docker exec hazel node codes.mjs show 管理员\n${bar}\n`);
 }
 
 await scan();

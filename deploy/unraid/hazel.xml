@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>hazel</Name>
+  <Repository>ghcr.io/warlockee/hazel-server:latest</Repository>
+  <Registry>https://github.com/warlockee/Hazel/pkgs/container/hazel-server</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/warlockee/Hazel/issues</Support>
+  <Project>https://github.com/warlockee/Hazel</Project>
+  <Overview>Hazel 榛子：自带服务器的私人媒体库。把影片文件夹变成手机和电脑上随时能看的片库（安卓 / iPhone / Windows / macOS）。装好后打开 WebUI，用手机扫二维码即可连接。</Overview>
+  <Category>MediaServer:Video</Category>
+  <WebUI>http://[IP]:[PORT:8080]/setup</WebUI>
+  <Icon>https://get.infer.ing/apple-touch-icon.png</Icon>
+  <Config Name="端口" Target="8080" Default="17680" Mode="tcp" Description="App 连接用的端口" Type="Port" Display="always" Required="true" Mask="false">17680</Config>
+  <Config Name="影片文件夹" Target="/media" Default="/mnt/user/media" Mode="ro" Description="放影片的共享文件夹（只读）" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media</Config>
+  <Config Name="数据" Target="/data" Default="/mnt/user/appdata/hazel" Mode="rw" Description="设备清单、签名密钥、转码缓存（默认最多 20GB）" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/hazel</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="运行身份的用户 ID（Unraid 默认 99）" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="运行身份的组 ID（Unraid 默认 100）" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="外网地址" Target="HAZEL_PUBLIC_URL" Default="" Mode="" Description="可选：外网访问地址，如 https://media.example.com，邀请链接会用它" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="缓存上限 (GB)" Target="CACHE_MAX_GB" Default="20" Mode="" Description="转码缓存最多占用多少 GB" Type="Variable" Display="advanced" Required="false" Mask="false">20</Config>
+</Container>

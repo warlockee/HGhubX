@@ -5,15 +5,17 @@
     node server.mjs /path/to/media --port 8080 [--cache ./cache] [--cache-max-gb 20]
 
 ## 部署成服务（Docker，推荐）
-Docker + 放影片的文件夹，就这些（`deploy/compose.yml` 开头有完整说明）：
+Docker + 放影片的文件夹，就这些（群晖、飞牛、Unraid 的装法见 [`docs/install.md`](../docs/install.md)）：
 
-    cd deploy && echo "MEDIA_DIR=/你的/影片目录" > .env
-    docker compose up -d --build
+    docker run -d --name hazel --restart unless-stopped -p 17680:8080 \
+      -v /path/to/media:/media:ro -v hazel_data:/data ghcr.io/warlockee/hazel-server:latest
 
-- 用浏览器打开 `http://<这台机器的局域网 IP>:17680/setup`，用手机相机扫页面上的二维码，装好 App 就连上了（第一台设备是管理员，扫完这个页面就关闭）。命令行兜底：`docker compose logs hazel` 里有管理员连接码。
-- 之后在 App「我的 → 设备管理」里邀请其它设备（二维码或邀请链接），或撤销丢失的设备。命令行：`docker compose exec hazel node codes.mjs add "设备名" [--admin] | list | revoke | set-admin`。
-- 影片在 NAS 的 SMB 共享里：按 `compose.yml` 里的注释把 `media` 卷换成 cifs 挂载（宿主机装 `cifs-utils`）。缓存、设备清单、会话签名密钥都在 `data` 卷里，签名密钥自动生成。
-- 外网访问：在 Cloudflare Zero Trust 建 Tunnel（Public Hostname → `http://hazel:8080`），把 token 写进 `.env` 的 `TUNNEL_TOKEN`，`docker compose --profile tunnel up -d`，不用开路由器端口。
+镜像由 `.github/workflows/server-image.yml` 在 `nas-backend/` 有改动时自动发布。自己构建：`docker build -t hazel-server nas-backend`。
+
+- 用浏览器打开 `http://<这台机器的局域网 IP>:17680/setup`，用手机相机扫页面上的二维码，装好 App 就连上了（第一台设备是管理员，扫完这个页面就关闭）。命令行兜底：`docker logs hazel` 里有管理员连接码。
+- 之后在 App「我的 → 设备管理」里邀请其它设备（二维码或邀请链接），或撤销丢失的设备。命令行：`docker exec hazel node codes.mjs add "设备名" [--admin] | list | revoke | set-admin`。
+- 缓存、设备清单、会话签名密钥都在 `/data` 里，签名密钥自动生成。容器以 `PUID:PGID`（默认 1000:1000）的身份运行，读不到影片时改这两个。
+- 外网访问：在 Cloudflare Zero Trust 建 Tunnel（Public Hostname → `http://hazel:8080`），用 `deploy/compose.yml`，把 token 写进 `.env` 的 `TUNNEL_TOKEN`，`docker compose --profile tunnel up -d`，不用开路由器端口。
 - 没设 `DATA_DIR`（直接 `node server.mjs`）时是「内网信任」模式，不做鉴权，只适合自己本机测试。
 
 ## 自动分类

@@ -6,9 +6,15 @@
 //   node codes.mjs set-admin <名称|编号|码>       设为管理员；加 --off 取消
 //   node codes.mjs show <名称|编号>               再次显示完整的码
 // 清单文件：HAZEL_CODES，或 DATA_DIR/codes.json（Docker 里已设好），否则 ./codes.json。服务 2 秒内自动重读，不用重启。
+import { statSync } from "node:fs";
+import { dirname } from "node:path";
 import { addDevice, revokeDevice, setAdmin, listDevices, loadDoc, formatCode, normCode, idOf } from "./codes-lib.mjs";
 
 const FILE = process.env.HAZEL_CODES || (process.env.DATA_DIR ? `${process.env.DATA_DIR}/codes.json` : "./codes.json");
+// docker exec 进来是 root：降到清单所在目录的属主，免得写出一个服务读不了的 root 文件
+if (process.getuid?.() === 0) {
+  try { const st = statSync(dirname(FILE)); if (st.uid !== 0) { process.setgid(st.gid); process.setuid(st.uid); } } catch {}
+}
 const SERVER = process.env.HAZEL_PUBLIC_URL || "";
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith("--")));

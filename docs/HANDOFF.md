@@ -108,7 +108,7 @@ ssh alien-hub 'cd /data/hazel/deploy && docker compose exec -T hazel ls -t /data
 - 目录 `/data/hazel`：`deploy/compose.yml`（服务 `hazel`，镜像 `hazel-server`，NAS 用 cifs 卷挂载）、`deploy/.env`、`nas-backend/`（`deploy-server.sh` 同步过去的代码）、`old/`（以前的备份）。数据卷 `hazel_data`：设备清单 `codes.json`、会话签名密钥、崩溃报告 `diag/`、iPhone 登记名单、转码缓存（上限 20GB，按最近使用淘汰）。
 - 只监听 `192.168.68.112:17680`；`media.infer.ing` 由 Cloudflare Tunnel 回源到这个地址。
 - 下载站 `/data/hazel-web`（compose 项目 `hazel-web`，nginx，`192.168.68.112:17690`，`get.infer.ing`）。`releases/` 由发版脚本维护，`deploy/web/deploy.sh` 不碰。
-- 给别人部署用的通用版：仓库里的 `deploy/compose.yml`（本机影片目录 + 首次设置页）。
+- 给别人部署用：公开镜像 `ghcr.io/warlockee/hazel-server`（`.github/workflows/server-image.yml`，`nas-backend/` 有改动推到 main 就自动发 `latest` 和版本号标签，amd64 + arm64），`deploy/compose.yml`、Unraid 模板 `deploy/unraid/hazel.xml`，安装说明 `docs/install.md`。线上自己这台仍由 `deploy-server.sh` 在服务器上本地构建，不走公开镜像。
 
 ## 5. iOS（`flutter_proto/`）
 

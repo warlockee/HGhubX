@@ -16,10 +16,12 @@
 
 ## 快速开始
 
-    cd deploy && echo "MEDIA_DIR=/你的/影片目录" > .env
-    docker compose up -d --build
+把 `/path/to/media` 换成放影片的文件夹：
 
-然后用浏览器打开 `http://<这台机器的局域网 IP>:17680/setup`，用手机扫页面上的二维码，按提示装好 App 就连上了。详见 [`nas-backend/README.md`](nas-backend/README.md)。
+    docker run -d --name hazel --restart unless-stopped -p 17680:8080 \
+      -v /path/to/media:/media:ro -v hazel_data:/data ghcr.io/warlockee/hazel-server:latest
+
+然后用浏览器打开 `http://<这台机器的局域网 IP>:17680/setup`，用手机扫页面上的二维码，按提示装好 App 就连上了。群晖、飞牛、Unraid 的装法和常见问题见 [`docs/install.md`](docs/install.md)。
 
 ## 开发
 
