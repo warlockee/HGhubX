@@ -8,6 +8,11 @@
 # 冒烟测试用改了 bundle id 的副本（com.hghubx.smoke），数据目录和设置都和真装的 HGhubX 分开，每次先清空：
 # 所以每次都会走一遍硬件渲染（CI 的虚拟机没有显卡，测不到这条路），崩了或退回软件渲染都算失败。
 # 测试时屏幕上会弹出一个 HGhubX 窗口，大约半分钟后自动关掉。
+#
+# 签名：签名钥匙串（~/Library/Keychains/hghubx-signing.keychain-db）里有「Developer ID Application」证书时，
+# 用它签名（hardened runtime）并交苹果公证、把公证票据钉进 app 和 dmg：用户第一次打开不会被拦。
+# 公证用 App Store Connect API key（~/.appstoreconnect/hghubx.json + private_keys/）。没有证书就退回临时签名（ad-hoc）。
+# 冒烟测试的副本也用同样的证书和选项重签，hardened runtime 下能不能放视频也一起测到。
 set -euo pipefail
 V="${1:?用法：build-mac.sh <版本号> [输出目录]}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -28,14 +33,55 @@ flutter build macos --release
 APP=build/macos/Build/Products/Release/HGhubX.app
 lipo -info "$APP/Contents/MacOS/HGhubX"
 /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
-codesign --force --deep --sign - "$APP"
+KC="$HOME/Library/Keychains/hghubx-signing.keychain-db"
+ID=
+if [ -f "$KC" ]; then
+  security unlock-keychain -p "$(cat "$HOME/.appstoreconnect/hghubx-keychain.pass")" "$KC"
+  ID=$(security find-identity -v -p codesigning "$KC" | grep "Developer ID Application" | head -1 | awk '{print $2}')
+fi
+ENT="$ROOT/flutter_proto/macos/Runner/Release.entitlements"
+# 由内到外签：库 → framework → app；app 带 entitlements
+sign_app() {
+  local app="$1"
+  if [ -z "$ID" ]; then codesign --force --deep --sign - "$app"; return; fi
+  local o=(--force --timestamp --options runtime --sign "$ID" --keychain "$KC")
+  find "$app/Contents" -type f \( -name "*.dylib" -o -name "*.so" \) -print0 | xargs -0 -n 20 codesign "${o[@]}"
+  find "$app/Contents/Frameworks" -depth -type d -name "*.framework" -print0 | xargs -0 -n 20 codesign "${o[@]}"
+  codesign "${o[@]}" --entitlements "$ENT" "$app"
+}
+notarize() {  # 交公证并等结果（一般 1~5 分钟）
+  local k; k=$(python3 -c 'import json,os;c=json.load(open(os.path.expanduser("~/.appstoreconnect/hghubx.json")));print(c["keyId"],c["issuerId"])')
+  set -- "$1" $k
+  xcrun notarytool submit "$1" --key "$HOME/.appstoreconnect/private_keys/AuthKey_$2.p8" --key-id "$2" --issuer "$3" \
+    --wait --timeout 30m --output-format json > "$OUT/notary.json"
+  python3 -c 'import json,sys;r=json.load(open(sys.argv[1]));print("公证：",r.get("status"),r.get("id"));sys.exit(r.get("status")!="Accepted")' "$OUT/notary.json" || {
+    xcrun notarytool log "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$OUT/notary.json")" \
+      --key "$HOME/.appstoreconnect/private_keys/AuthKey_$2.p8" --key-id "$2" --issuer "$3" | head -60; return 1; }
+}
+sign_app "$APP"
 codesign --verify --deep --strict "$APP"
+if [ -n "$ID" ]; then
+  echo "== 公证 app（Developer ID）"
+  ditto -c -k --keepParent "$APP" "$OUT/notarize.zip"
+  notarize "$OUT/notarize.zip"; rm -f "$OUT/notarize.zip"
+  xcrun stapler staple -q "$APP"
+  spctl -a -t exec -vv "$APP" 2>&1 | head -3
+else
+  echo "注意：签名钥匙串里没有 Developer ID 证书，用临时签名（用户第一次打开要右键 → 打开）"
+fi
 rm -f "$OUT/HGhubX-$V-macos.zip" "$OUT/HGhubX-$V.dmg"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/HGhubX-$V-macos.zip"
 DMGROOT=$(mktemp -d)
 ditto "$APP" "$DMGROOT/HGhubX.app" && ln -s /Applications "$DMGROOT/Applications"
 hdiutil create -quiet -volname "HGhubX $V" -srcfolder "$DMGROOT" -ov -format UDZO "$OUT/HGhubX-$V.dmg"
 rm -rf "$DMGROOT"
+if [ -n "$ID" ]; then
+  echo "== 公证 dmg"
+  codesign --force --timestamp --sign "$ID" --keychain "$KC" "$OUT/HGhubX-$V.dmg"
+  notarize "$OUT/HGhubX-$V.dmg"
+  xcrun stapler staple -q "$OUT/HGhubX-$V.dmg"
+  spctl -a -t open --context context:primary-signature -vv "$OUT/HGhubX-$V.dmg" 2>&1 | head -3
+fi
 
 echo "== 冒烟测试（从 zip 解出来的副本，bundle id 改成 com.hghubx.smoke）"
 SM="$OUT/smoke"; rm -rf "$SM"; mkdir -p "$SM"
@@ -43,7 +89,7 @@ X=$(mktemp -d)
 ditto -x -k "$OUT/HGhubX-$V-macos.zip" "$X"
 SAPP="$X/HGhubX.app"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.hghubx.smoke" "$SAPP/Contents/Info.plist"
-codesign --force --deep --sign - "$SAPP" 2>/dev/null
+sign_app "$SAPP" 2>/dev/null
 DATA="$HOME/Library/Application Support/com.hghubx.smoke"
 rm -rf "$DATA"; defaults delete com.hghubx.smoke >/dev/null 2>&1 || true
 
