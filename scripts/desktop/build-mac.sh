@@ -110,13 +110,21 @@ for i in $(seq 180); do [ -f "$SM/server.json" ] && break; sleep 1; done
 [ -f "$SM/server.json" ] || { tail "$SM/server.log"; echo "测试服务器没起来"; exit 1; }
 CODE=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["userCode"])' "$SM/server.json")
 
-HAZEL_SMOKE_SERVER=http://127.0.0.1:$PORT HAZEL_SMOKE_CODE="$CODE" HAZEL_SMOKE_OUT="$SM/play.txt" \
-  "$SAPP/Contents/MacOS/Hazel" > "$SM/app.log" 2>&1 &
-APP_PID=$!; disown
-for i in $(seq 90); do
+# 这台 Mac 是用户平时在用的电脑：测试窗口被别的窗口挡住时系统会降低它的刷新，偶尔放不起来（应用活着、视频已加载）。
+# 这种情况重开一次；真闪退（进程没了）不重试。
+for attempt in 1 2; do
+  HAZEL_SMOKE_SERVER=http://127.0.0.1:$PORT HAZEL_SMOKE_CODE="$CODE" HAZEL_SMOKE_OUT="$SM/play.txt" \
+    "$SAPP/Contents/MacOS/Hazel" > "$SM/app.log" 2>&1 &
+  APP_PID=$!; disown
+  for i in $(seq 90); do
+    grep -q '^playing' "$SM/play.txt" 2>/dev/null && break
+    kill -0 $APP_PID 2>/dev/null || break
+    sleep 1
+  done
   grep -q '^playing' "$SM/play.txt" 2>/dev/null && break
   kill -0 $APP_PID 2>/dev/null || break
-  sleep 1
+  [ "$attempt" = 1 ] || break
+  echo "第一次没放起来（应用还活着），重开一次"; kill $APP_PID 2>/dev/null || true; sleep 2
 done
 # 放起来以后应用等 3 秒确认硬件渲染没问题，写 hwaccel_ok
 for i in $(seq 10); do [ -f "$DATA/hwaccel_ok" ] && break; kill -0 $APP_PID 2>/dev/null || break; sleep 1; done
