@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'native.dart';
 
-const updateManifest = String.fromEnvironment('HG_UPDATE', defaultValue: 'https://get.infer.ing/latest.json');
+const updateManifest = String.fromEnvironment('HAZEL_UPDATE', defaultValue: 'https://get.infer.ing/latest.json');
 
 enum UpdateResult { upToDate, shown, skipped, failed }
 

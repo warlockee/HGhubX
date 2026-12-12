@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 /// 产品名：Hazel（中文名 榛子）。窗口标题、播放器标题用它；中英文环境都能用
 const appName = 'Hazel';
 
-const defaultServer = String.fromEnvironment('HG_SERVER', defaultValue: 'https://media.infer.ing');
+const defaultServer = String.fromEnvironment('HAZEL_SERVER', defaultValue: 'https://media.infer.ing');
 
 class ApiError implements Exception {
   ApiError(this.msg, {this.auth = false});
