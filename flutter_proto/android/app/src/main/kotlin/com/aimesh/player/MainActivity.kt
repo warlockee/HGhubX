@@ -1,4 +1,4 @@
-package com.hghubx.app
+package com.aimesh.player
 
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
@@ -12,25 +12,21 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
 import android.view.OrientationEventListener
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import org.json.JSONObject
 import java.io.File
 
 /**
- * 原生能力，都走一个通道 "hghubx/native"（Dart 侧见 lib/native.dart）：
+ * 原生能力，都走一个通道 "hazel/native"（Dart 侧见 lib/native.dart）：
  * - 应用内更新：报版本号、交给系统安装器（下载和校验在 Dart 里做）
  * - 崩溃上报：系统记录的退出原因（ApplicationExitInfo）+ Java 层崩溃堆栈 + 设备信息；SharedPreferences 名字沿用旧版，
  *   从 1.3.x 覆盖升级后不会把已经报过的记录再报一遍
- * - 从旧版（Tauri）迁移：读 dataDir 下的 session.json / source.json，以及旧 WebView 的 localStorage（收藏、历史、队列、设置）
  * - 横竖屏、震动
  */
 class MainActivity : FlutterActivity() {
-    private val diagPrefs get() = getSharedPreferences("hghubx_diag", Context.MODE_PRIVATE)
+    private val diagPrefs get() = getSharedPreferences("hazel_diag", Context.MODE_PRIVATE)
     private var channel: MethodChannel? = null
 
     /**
@@ -84,7 +80,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "hghubx/native")
+        val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "hazel/native")
         channel = ch
         ch.setMethodCallHandler { call, result ->
             try {
@@ -129,13 +125,6 @@ class MainActivity : FlutterActivity() {
                         File(filesDir, "java-crash.txt").delete()
                         result.success(true)
                     }
-                    "legacyState" -> legacyState(result)
-                    "legacyDone" -> {
-                        // 迁移完只删会话文件（令牌已经存进新版）；旧 WebView 数据留着，万一要再读一次还在
-                        File(dataDir, "session.json").delete()
-                        File(dataDir, "source.json").delete()
-                        result.success(true)
-                    }
                     "orientation" -> {
                         requestedOrientation = when (call.argument<String>("mode")) {
                             "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -161,43 +150,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun updateDir() = File(cacheDir, "updates").apply { mkdirs() }
-
-    /**
-     * 旧版（Tauri）留下的东西：dataDir/session.json（登录）、source.json（服务器地址），以及 WebView 的 localStorage
-     * （源 http://tauri.localhost）。localStorage 只能用 WebView 读：在同一个数据目录里建个隐藏 WebView，
-     * 用同一个源加载一页空白，再执行 JS 把它序列化出来。没有旧数据就都返回 null。
-     */
-    private fun legacyState(result: MethodChannel.Result) {
-        val read = { name: String -> File(dataDir, name).let { if (it.isFile) it.readText() else null } }
-        val base = mutableMapOf<String, Any?>("session" to read("session.json"), "source" to read("source.json"))
-        if (!File(dataDir, "app_webview").isDirectory) {
-            base["localStorage"] = null
-            result.success(base); return
-        }
-        var done = false
-        val wv = WebView(this)
-        wv.settings.javaScriptEnabled = true
-        wv.settings.domStorageEnabled = true
-        val finish = { ls: String? ->
-            if (!done) {
-                done = true
-                base["localStorage"] = ls
-                result.success(base)
-                wv.destroy()
-            }
-        }
-        wv.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String?) {
-                view.evaluateJavascript("(function(){var o={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=localStorage.getItem(k);}return JSON.stringify(o);})()") { v ->
-                    // evaluateJavascript 返回的是 JSON 编码过的字符串字面量
-                    finish(try { if (v == null || v == "null") null else JSONObject("{\"v\":$v}").getString("v") } catch (_: Exception) { null })
-                }
-            }
-        }
-        wv.loadDataWithBaseURL("http://tauri.localhost/", "<html></html>", "text/html", "utf-8", null)
-        // 万一页面一直不结束，别让调用方一直等
-        wv.postDelayed({ finish(null) }, 8000)
-    }
 
     private fun reasonName(r: Int): String = when (r) {
         1 -> "EXIT_SELF"; 2 -> "SIGNALED"; 3 -> "LOW_MEMORY"; 4 -> "CRASH"; 5 -> "CRASH_NATIVE"; 6 -> "ANR"

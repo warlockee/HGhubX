@@ -35,7 +35,7 @@
 			<string>connect</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>hghubx</string>
+				<string>hazel</string>
 			</array>
 		</dict>
 	</array>

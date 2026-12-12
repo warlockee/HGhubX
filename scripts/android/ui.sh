@@ -13,7 +13,7 @@
 #   ui.sh net off|on             断网 / 联网（关掉 wifi 和移动数据，测断网时的表现）
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-S="${SERIAL:-emulator-5554}"; PKG="${HG_PKG:-com.hghubx.app}"
+S="${SERIAL:-emulator-5554}"; PKG="${HG_PKG:-com.aimesh.player}"
 A() { adb -s "$S" "$@"; }
 cmd="${1:-}"; shift || true
 case "$cmd" in

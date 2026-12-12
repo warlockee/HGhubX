@@ -19,6 +19,8 @@ function size(n) {
   const mb = n / 1048576;
   return mb >= 1 ? `${mb.toFixed(mb >= 100 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 }
+/** 下载时保存的文件名：取地址里的文件名（Hazel-x.y.z.apk 等），不在页面里写死 */
+const fileOf = (u) => decodeURIComponent(new URL(u, location.href).pathname.split("/").pop());
 const metaItem = (k, v) => { const s = document.createElement("span"); s.append(`${k} `); const b = document.createElement("b"); b.textContent = v; s.append(b); return s; };
 
 const isMac = /Macintosh|Mac OS X/i.test(ua) && !isIos;
@@ -28,9 +30,9 @@ function desk(manifest) {
   const base = new URL("latest.json", location.href);
   const w = manifest.windows, m = manifest.macos;
   const items = [];
-  if (w && w.url) items.push({ os: "win", label: "下载 Windows 版", file: `HGhubX-${w.version}-setup.exe`, r: w, href: new URL(w.url, base).href });
+  if (w && w.url) items.push({ os: "win", label: "下载 Windows 版", file: fileOf(w.url), r: w, href: new URL(w.url, base).href });
   // macOS：页面上给 dmg（第一次安装用），清单里的 url 是应用内更新用的 zip
-  if (m && m.dmg) items.push({ os: "mac", label: "下载 macOS 版", file: `HGhubX-${m.version}.dmg`, r: { ...m, size: m.dmgSize }, href: new URL(m.dmg, base).href });
+  if (m && m.dmg) items.push({ os: "mac", label: "下载 macOS 版", file: fileOf(m.dmg), r: { ...m, size: m.dmgSize }, href: new URL(m.dmg, base).href });
   if (!items.length || isAndroid || isIos) return;
   items.sort((a, b) => (b.os === (isMac ? "mac" : "win")) - (a.os === (isMac ? "mac" : "win")));
   const [main, alt] = items;
@@ -58,7 +60,7 @@ function ios(manifest) {
     $("ios-phone").hidden = false;
     if (r.signed && r.install) {
       const a = $("ios-install");
-      a.href = r.install; a.textContent = `安装 HGhubX v${r.version}`; a.removeAttribute("aria-disabled");
+      a.href = r.install; a.textContent = `安装榛子 v${r.version}`; a.removeAttribute("aria-disabled");
       const meta = $("ios-meta");
       meta.append(metaItem("版本", `v${r.version}`));
       if (r.size) meta.append(metaItem("大小", size(r.size)));
@@ -71,7 +73,7 @@ function ios(manifest) {
   if (!r.signed) {
     const a = $("ios-btn");
     a.href = new URL(r.ipa, new URL("latest.json", location.href)).href;
-    a.setAttribute("download", `HGhubX-${r.version}-ios-unsigned.ipa`);
+    a.setAttribute("download", fileOf(r.ipa || r.url || "ios.ipa"));
     a.textContent = `下载 .ipa（v${r.version}，未签名）`;
     $("ios-sideload").hidden = false;
   }
@@ -90,7 +92,7 @@ async function load() {
     const href = new URL(a.url, new URL("latest.json", location.href)).href;
     const btn = $("btn");
     btn.href = href;
-    btn.setAttribute("download", `HGhubX-${a.version}.apk`);
+    btn.setAttribute("download", fileOf(a.url));
     btn.removeAttribute("aria-disabled");
     btn.textContent = isAndroid || !isIos ? "下载安卓版" : "下载安装包";
     btn.hidden = isIos;

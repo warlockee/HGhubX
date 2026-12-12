@@ -92,7 +92,7 @@ class _DialogState extends State<_Dialog> {
       err = null;
     });
     try {
-      final dir = Directory('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}hghubx-update');
+      final dir = Directory('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}hazel-update');
       await dir.create(recursive: true);
       final name = Uri.parse(rel.url).pathSegments.last;
       final f = File('${dir.path}${Platform.pathSeparator}$name');

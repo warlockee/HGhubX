@@ -15,11 +15,11 @@
 		</array>
 	</dict>
 	<key>PayloadOrganization</key>
-	<string>HGhubX</string>
+	<string>榛子 Hazel</string>
 	<key>PayloadDisplayName</key>
-	<string>HGhubX 设备登记</string>
+	<string>榛子 设备登记</string>
 	<key>PayloadDescription</key>
-	<string>只读取这台 iPhone 的设备号（UDID）和型号，用来把它登记到 HGhubX 测试版的安装名单。不会在手机上留下任何设置。</string>
+	<string>只读取这台 iPhone 的设备号（UDID）和型号，用来把它登记到榛子测试版的安装名单。不会在手机上留下任何设置。</string>
 	<key>PayloadVersion</key>
 	<integer>1</integer>
 	<key>PayloadUUID</key>

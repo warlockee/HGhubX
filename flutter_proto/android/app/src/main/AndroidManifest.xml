@@ -5,10 +5,12 @@
     <!-- 长按 2 倍速时轻震一下 -->
     <uses-permission android:name="android.permission.VIBRATE"/>
     <application
-        android:label="HGhubX"
+        android:label="榛子"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round">
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:usesCleartextTraffic="true">
+        <!-- usesCleartextTraffic：自己架的服务器在局域网里一般是 http://192.168.x.x，不允许的话系统播放器（ExoPlayer）拒绝取流 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -31,12 +33,12 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- 邀请链接：邀请页的「在 App 里打开」→ hghubx://connect?s=服务器&c=连接码（lib/links.dart 处理） -->
+            <!-- 邀请链接：邀请页的「在 App 里打开」→ hazel://connect?s=服务器&c=连接码（lib/links.dart 处理） -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="hghubx" android:host="connect"/>
+                <data android:scheme="hazel" android:host="connect"/>
             </intent-filter>
             <!-- 链接由 app_links 交给 Dart，不让 Flutter 当成页面路由 -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>

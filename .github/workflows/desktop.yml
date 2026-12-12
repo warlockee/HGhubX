@@ -59,23 +59,23 @@ jobs:
       - name: 冒烟测试
         shell: pwsh
         run: |
-          $setup = "$PWD\dist\HGhubX-${{ inputs.version }}-setup.exe"
+          $setup = "$PWD\dist\Hazel-${{ inputs.version }}-setup.exe"
           # 不能用 -Wait：它连子进程一起等，而安装程序装完会把应用打开
           New-Item -ItemType Directory -Force smoke | Out-Null
           $p = Start-Process $setup -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$PWD\smoke\install.log" -PassThru
           if (!$p.WaitForExit(300000)) { throw "安装程序 5 分钟没结束" }
           "安装程序退出码 $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "安装失败" }
-          $exe = "$env:LOCALAPPDATA\Programs\HGhubX\HGhubX.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\Hazel\Hazel.exe"
           if (!(Test-Path $exe)) { throw "没装上：$exe" }
           Start-Sleep 20
-          if (!(Get-Process HGhubX -ErrorAction SilentlyContinue)) { throw "应用没在运行（启动后退出了？）" }
+          if (!(Get-Process Hazel -ErrorAction SilentlyContinue)) { throw "应用没在运行（启动后退出了？）" }
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("$PWD\smoke\windows.png")
-          Get-ChildItem "$env:LOCALAPPDATA\Programs\HGhubX" | Select-Object -First 20 | Format-Table Name, Length
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Hazel" | Select-Object -First 20 | Format-Table Name, Length
       # 冒烟测试 2：起合成测试服务器（scripts/android/test-server.mjs），应用自动登录、放视频，过 3 秒写 play.txt
       - name: 冒烟测试：放视频
         shell: pwsh
@@ -86,12 +86,12 @@ jobs:
           for ($i = 0; $i -lt 180 -and !(Test-Path $info); $i++) { Start-Sleep 1 }
           if (!(Test-Path $info)) { Get-Content smoke\server.log, smoke\server.err; throw "测试服务器没起来" }
           $code = (Get-Content $info | ConvertFrom-Json).userCode
-          Stop-Process -Name HGhubX -Force -ErrorAction SilentlyContinue
+          Stop-Process -Name Hazel -Force -ErrorAction SilentlyContinue
           Start-Sleep 2
-          $env:HGHUBX_SMOKE_SERVER = "http://127.0.0.1:18080"
-          $env:HGHUBX_SMOKE_CODE = $code
-          $env:HGHUBX_SMOKE_OUT = "$PWD\smoke\play.txt"
-          Start-Process "$env:LOCALAPPDATA\Programs\HGhubX\HGhubX.exe"
+          $env:HAZEL_SMOKE_SERVER = "http://127.0.0.1:18080"
+          $env:HAZEL_SMOKE_CODE = $code
+          $env:HAZEL_SMOKE_OUT = "$PWD\smoke\play.txt"
+          Start-Process "$env:LOCALAPPDATA\Programs\Hazel\Hazel.exe"
           for ($i = 0; $i -lt 90 -and !((Test-Path smoke\play.txt) -and (Select-String -Path smoke\play.txt -Pattern '^playing' -Quiet)); $i++) { Start-Sleep 1 }
           Start-Sleep 2
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -111,7 +111,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows
-          path: flutter_proto/dist/HGhubX-${{ inputs.version }}-setup.exe
+          path: flutter_proto/dist/Hazel-${{ inputs.version }}-setup.exe
           retention-days: 7
           if-no-files-found: error
 
@@ -140,26 +140,26 @@ jobs:
         run: |
           set -euo pipefail
           V="${{ inputs.version }}"
-          APP=build/macos/Build/Products/Release/HGhubX.app
-          lipo -info "$APP/Contents/MacOS/HGhubX"
+          APP=build/macos/Build/Products/Release/Hazel.app
+          lipo -info "$APP/Contents/MacOS/Hazel"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
           mkdir -p dist
           # zip：应用内更新用（ditto 保留符号链接和扩展属性）
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/HGhubX-$V-macos.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/Hazel-$V-macos.zip"
           # dmg：第一次安装用（拖到「应用程序」）
-          rm -rf dmgroot && mkdir dmgroot && ditto "$APP" dmgroot/HGhubX.app && ln -s /Applications dmgroot/Applications
-          hdiutil create -volname "HGhubX $V" -srcfolder dmgroot -ov -format UDZO "dist/HGhubX-$V.dmg"
+          rm -rf dmgroot && mkdir dmgroot && ditto "$APP" dmgroot/Hazel.app && ln -s /Applications dmgroot/Applications
+          hdiutil create -volname "榛子 Hazel $V" -srcfolder dmgroot -ov -format UDZO "dist/Hazel-$V.dmg"
           ls -la dist
       # 冒烟测试：从更新用的 zip 解到「应用程序」→ 打开 → 20 秒后还在运行 → 截图
       - name: 冒烟测试
         run: |
           set -euo pipefail
-          ditto -x -k "dist/HGhubX-${{ inputs.version }}-macos.zip" /Applications
-          open /Applications/HGhubX.app
+          ditto -x -k "dist/Hazel-${{ inputs.version }}-macos.zip" /Applications
+          open /Applications/Hazel.app
           sleep 20
-          pgrep -x HGhubX || { echo "应用没在运行（启动后退出了？）"; exit 1; }
+          pgrep -x Hazel || { echo "应用没在运行（启动后退出了？）"; exit 1; }
           mkdir -p smoke && screencapture -x smoke/macos.png || true
       - name: 冒烟测试：放视频
         run: |
@@ -169,16 +169,16 @@ jobs:
           for i in $(seq 180); do [ -f smoke/server.json ] && break; sleep 1; done
           [ -f smoke/server.json ] || { cat smoke/server.log; echo "测试服务器没起来"; exit 1; }
           CODE=$(python3 -c 'import json;print(json.load(open("smoke/server.json"))["userCode"])')
-          pkill -x HGhubX || true
+          pkill -x Hazel || true
           sleep 2
           launch() {
-            HGHUBX_SMOKE_SERVER=http://127.0.0.1:18080 HGHUBX_SMOKE_CODE="$CODE" HGHUBX_SMOKE_OUT="$PWD/smoke/play.txt" \
-              /Applications/HGhubX.app/Contents/MacOS/HGhubX >> smoke/app.log 2>&1 &
+            HAZEL_SMOKE_SERVER=http://127.0.0.1:18080 HAZEL_SMOKE_CODE="$CODE" HAZEL_SMOKE_OUT="$PWD/smoke/play.txt" \
+              /Applications/Hazel.app/Contents/MacOS/Hazel >> smoke/app.log 2>&1 &
           }
           launch
-          for i in $(seq 90); do grep -q '^playing' smoke/play.txt 2>/dev/null && break; pgrep -x HGhubX >/dev/null || break; sleep 1; done
+          for i in $(seq 90); do grep -q '^playing' smoke/play.txt 2>/dev/null && break; pgrep -x Hazel >/dev/null || break; sleep 1; done
           # 崩了（比如这台虚拟机给不出硬件渲染）：应用下次启动应该自动换软件渲染，再开一次
-          if ! grep -q '^playing' smoke/play.txt 2>/dev/null && ! pgrep -x HGhubX >/dev/null; then
+          if ! grep -q '^playing' smoke/play.txt 2>/dev/null && ! pgrep -x Hazel >/dev/null; then
             echo "应用退出了，重开一次（应该自动换软件渲染）"
             echo "--- relaunch" >> smoke/play.txt
             launch
@@ -192,7 +192,7 @@ jobs:
         if: always()
         run: |
           mkdir -p smoke
-          cp ~/Library/Logs/DiagnosticReports/HGhubX* smoke/ 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/Hazel* smoke/ 2>/dev/null || true
           ls smoke
       - uses: actions/upload-artifact@v7
         if: always()
@@ -205,7 +205,7 @@ jobs:
         with:
           name: macos
           path: |
-            flutter_proto/dist/HGhubX-${{ inputs.version }}-macos.zip
-            flutter_proto/dist/HGhubX-${{ inputs.version }}.dmg
+            flutter_proto/dist/Hazel-${{ inputs.version }}-macos.zip
+            flutter_proto/dist/Hazel-${{ inputs.version }}.dmg
           retention-days: 7
           if-no-files-found: error

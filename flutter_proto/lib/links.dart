@@ -1,4 +1,4 @@
-// 深度链接：点邀请页的「在 App 里打开」（hghubx://connect?s=…&c=…）把 App 唤起来，直接连那台服务器。
+// 深度链接：点邀请页的「在 App 里打开」（hazel://connect?s=…&c=…）把 App 唤起来，直接连那台服务器。
 // 安卓 / iOS / macOS 由系统转交；Windows 没注册协议，用输码页的「粘贴邀请链接」。
 import 'dart:async';
 import 'dart:io';

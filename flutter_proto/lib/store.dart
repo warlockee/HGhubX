@@ -1,5 +1,4 @@
 // 本地状态：登录、收藏、观看历史、搜索历史、待播队列、设置。存在 SharedPreferences（一个 JSON），改动后合并写入。
-// 第一次启动时从旧版（Tauri）迁移：session.json / source.json（登录）+ WebView localStorage（其余全部）。
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
@@ -9,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'invite.dart';
-import 'native.dart';
 
 class Hist {
   Hist(this.id, this.ep, this.t, this.dur, this.at);
@@ -66,9 +64,7 @@ class Store extends ChangeNotifier {
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
     final raw = _p.getString('state_v1');
-    if (raw == null) {
-      await _migrateLegacy();
-    } else {
+    if (raw != null) {
       try {
         _fromJson(jsonDecode(raw) as Map);
       } catch (_) {}
@@ -138,40 +134,6 @@ class Store extends ChangeNotifier {
       _p.setString('state_v1', jsonEncode(_toJson()));
     } else {
       _saveTimer = Timer(const Duration(milliseconds: 400), () => _p.setString('state_v1', jsonEncode(_toJson())));
-    }
-  }
-
-  /// 旧版数据：登录在 dataDir/session.json（origin 要和 source.json 的 base 一致才有效），其余在 WebView localStorage
-  Future<void> _migrateLegacy() async {
-    try {
-      final l = await Native.legacyState();
-      final ses = l['session'] is String ? jsonDecode(l['session'] as String) : null;
-      final src = l['source'] is String ? jsonDecode(l['source'] as String) : null;
-      if (ses is Map && src is Map) {
-        final origin = '${ses['origin'] ?? ''}', base = '${src['base'] ?? ''}', tok = '${ses['token'] ?? ''}';
-        if (tok.isNotEmpty && origin.isNotEmpty && origin == base) {
-          server = origin.replaceAll(RegExp(r'/+$'), '');
-          token = tok;
-          final u = ses['user'];
-          if (u is Map) {
-            name = '${u['nickname'] ?? u['username'] ?? ''}';
-            isAdmin = u['is_admin'] == true;
-          }
-        }
-      }
-      final ls = l['localStorage'] is String ? jsonDecode(l['localStorage'] as String) : null;
-      if (ls is Map) {
-        final lib = ls['app_data_v1:default:library'] ?? ls['hghubx_app_v1'];
-        if (lib is String) {
-          final j = jsonDecode(lib);
-          if (j is Map) _libFromJson(j);
-        }
-        dark = ls['hghubx_theme'] != 'light';
-      }
-      changed(now: true);
-      if (l['session'] != null || l['localStorage'] != null) await Native.legacyDone();
-    } catch (e) {
-      debugPrint('legacy migrate failed: $e');
     }
   }
 

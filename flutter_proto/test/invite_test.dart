@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hghubx_flutter/invite.dart';
+import 'package:hazel/invite.dart';
 
 void main() {
   test('分享链接：服务器和码都在 # 后面', () {
@@ -10,10 +10,10 @@ void main() {
     expect(i.code, 'ABCDEFGH2345');
     expect(i.formatted, 'ABCD-EFGH-2345');
   });
-  test('App 链接 hghubx://connect', () {
-    final i = Invite.parse('hghubx://connect?s=https%3A%2F%2Fmedia.example.com&c=ABCDEFGH2345')!;
+  test('App 链接 hazel://connect', () {
+    final i = Invite.parse('hazel://connect?s=https%3A%2F%2Fmedia.example.com&c=ABCDEFGH2345')!;
     expect(i.server, 'https://media.example.com');
-    expect(Invite.parse('hghubx://connect?c=ABCDEFGH2345')!.server, isNull);
+    expect(Invite.parse('hazel://connect?c=ABCDEFGH2345')!.server, isNull);
   });
   test('只有连接码', () {
     expect(Invite.parse(' abcd-efgh-2345 ')!.code, 'ABCDEFGH2345');

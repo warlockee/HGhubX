@@ -19,6 +19,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import '../api.dart' show appName;
 import 'smoke.dart';
 
 // https://github.com/dart-lang/linter/issues/1381
@@ -129,7 +130,7 @@ class MediaKitVideoPlayer extends VideoPlayerPlatform {
   /// Creates an instance of a video player and returns its textureId.
   @override
   Future<int?> create(DataSource dataSource) async {
-    final player = Player(configuration: const PlayerConfiguration(bufferSize: 32 * 1024 * 1024, title: 'HGhubX'));
+    final player = Player(configuration: const PlayerConfiguration(bufferSize: 32 * 1024 * 1024, title: appName));
     final np = player.platform;
     if (np is NativePlayer) {
       await np.setProperty('audio-fallback-to-null', 'yes');

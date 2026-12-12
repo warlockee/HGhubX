@@ -113,7 +113,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       err = null;
     });
     final rel = widget.rel;
-    final f = File('${widget.dir}/HGhubX-${rel.versionCode}.apk');
+    final f = File('${widget.dir}/Hazel-${rel.versionCode}.apk');
     final part = File('${f.path}.part');
     try {
       // 已经下好过就直接用（校验通过才算）

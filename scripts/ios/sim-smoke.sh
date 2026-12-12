@@ -16,17 +16,17 @@ for i in $(seq 180); do [ -f "$OUT/server.json" ] && break; sleep 1; done
 CODE=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["userCode"])' "$OUT/server.json")
 
 cd "$ROOT/flutter_proto"
-flutter build ios --simulator --debug --dart-define=HGHUBX_SMOKE_SERVER=http://127.0.0.1:$PORT --dart-define=HGHUBX_SMOKE_CODE="$CODE" 2>&1 | grep -E "error:|✓"
+flutter build ios --simulator --debug --dart-define=HAZEL_SMOKE_SERVER=http://127.0.0.1:$PORT --dart-define=HAZEL_SMOKE_CODE="$CODE" 2>&1 | grep -E "error:|✓"
 DEV=$(xcrun simctl list devices booted | grep -m1 iPhone | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)
 if [ -z "$DEV" ]; then
   DEV=$(xcrun simctl list devices available | grep -m1 iPhone | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
   xcrun simctl boot "$DEV"
 fi
 xcrun simctl bootstatus "$DEV" -b >/dev/null
-xcrun simctl uninstall "$DEV" com.hghubx.app 2>/dev/null || true   # 每次从没登录开始
+xcrun simctl uninstall "$DEV" com.aimesh.player 2>/dev/null || true   # 每次从没登录开始
 xcrun simctl install "$DEV" build/ios/iphonesimulator/Runner.app
-xcrun simctl launch "$DEV" com.hghubx.app >/dev/null
-REPORT="$(xcrun simctl get_app_container "$DEV" com.hghubx.app data)/tmp/hghubx-smoke.txt"
+xcrun simctl launch "$DEV" com.aimesh.player >/dev/null
+REPORT="$(xcrun simctl get_app_container "$DEV" com.aimesh.player data)/tmp/hazel-smoke.txt"
 for i in $(seq 90); do grep -q '^playing' "$REPORT" 2>/dev/null && break; sleep 1; done
 sleep 2
 xcrun simctl io "$DEV" screenshot "$OUT/ios.png" >/dev/null 2>&1 || true

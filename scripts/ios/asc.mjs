@@ -111,7 +111,7 @@ if (cmd === "get") {
   if (!certs.length) throw new Error("没有 DISTRIBUTION 证书");
   const devices = (await api("GET", "/v1/devices?limit=200&filter[status]=ENABLED")).data.filter((d) => ["IPHONE", "IPAD", "IPOD"].includes(d.attributes.deviceClass) || d.attributes.platform === "IOS");
   if (!devices.length) throw new Error("还没有登记任何 iPhone");
-  const name = `HGhubX AdHoc`;
+  const name = `Hazel AdHoc`;
   for (const p of (await api("GET", `/v1/profiles?filter[name]=${encodeURIComponent(name)}`)).data) await api("DELETE", `/v1/profiles/${p.id}`);
   const r = await api("POST", "/v1/profiles", {
     data: {

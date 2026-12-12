@@ -77,7 +77,7 @@ assert.ok(ls.body.data.devices.every((d) => /^[0-9a-f]{8}$/.test(d.id) && d.last
 const selfId = ls.body.data.self;
 // 创建：返回一次完整的码；新码立即可用
 const cr = await jget("/admin/devices/create?name=" + encodeURIComponent("客厅电视"), lA.data.token);
-assert.equal(cr.code, 200); assert.match(cr.body.data.code, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/); assert.ok(cr.body.data.link.startsWith("hghubx://connect?c="));
+assert.equal(cr.code, 200); assert.match(cr.body.data.code, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/); assert.ok(cr.body.data.link.startsWith("https://get.infer.ing/join#s=") && cr.body.data.link.endsWith("&c=" + cr.body.data.code.replace(/-/g, "")), "设备的邀请链接：" + cr.body.data.link);
 const lTv = await login(cr.body.data.code);
 assert.equal(lTv.status, 1, "新建的设备号立即可用"); assert.equal(lTv.data.user.nickname, "客厅电视"); assert.equal(lTv.data.user.is_admin, undefined, "默认是普通设备");
 const emptyName = await jget("/admin/devices/create?name=", lA.data.token);

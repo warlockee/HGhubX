@@ -14,7 +14,7 @@ plugins {
 }
 
 android {
-    namespace = "com.hghubx.app"
+    namespace = "com.aimesh.player"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -24,8 +24,8 @@ android {
     }
 
     defaultConfig {
-        // 与现役 Tauri 版同一个包名 + 同一套签名：能直接覆盖安装，登录状态由 legacyState 迁移
-        applicationId = "com.hghubx.app"
+        // 榛子 Hazel：和 iPhone 版同一个标识
+        applicationId = "com.aimesh.player"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

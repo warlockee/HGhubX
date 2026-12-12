@@ -45,16 +45,16 @@ const prep = [
 ];
 let signed = !argv.includes("--unsigned");
 if (signed) {
-  const r = ssh(mac, [...prep, `node scripts/ios/asc.mjs adhoc ${BUNDLE_ID} ~/.appstoreconnect/hghubx-adhoc.mobileprovision`].join("; "), { allowFail: true });
+  const r = ssh(mac, [...prep, `node scripts/ios/asc.mjs adhoc ${BUNDLE_ID} ~/.appstoreconnect/hazel-adhoc.mobileprovision`].join("; "), { allowFail: true });
   if (r.status !== 0) {
     if (!/还没有登记任何 iPhone/.test(r.stderr + r.stdout)) die(`生成描述文件失败：\n${(r.stderr || r.stdout).split("\n").slice(-12).join("\n")}`);
     log("还没有登记任何 iPhone，出未签名包");
     signed = false;
   } else log(`描述文件：${r.stdout.trim()}`);
 }
-const name = signed ? `HGhubX-${version}-ios.ipa` : `HGhubX-${version}-ios-unsigned.ipa`;
+const name = signed ? `Hazel-${version}-ios.ipa` : `Hazel-${version}-ios-unsigned.ipa`;
 log(`在 ${mac} 上构建 ${version}（${sha.slice(0, 7)}，${signed ? "签名" : "未签名"}）`);
-ssh(mac, [...prep, `scripts/ios/build-ipa.sh ${version} ~/hghubx-out/${version}${signed ? " ~/.appstoreconnect/hghubx-adhoc.mobileprovision" : ""}`].join("; "));
+ssh(mac, [...prep, `scripts/ios/build-ipa.sh ${version} ~/hghubx-out/${version}${signed ? " ~/.appstoreconnect/hazel-adhoc.mobileprovision" : ""}`].join("; "));
 const dl = mkdtempSync(join(tmpdir(), "hghubx-ios-"));
 const ipa = join(dl, name);
 run("scp", ["-q", `${mac}:hghubx-out/${version}/${name}`, ipa]);
@@ -73,7 +73,7 @@ if (size < 5 << 20) die(`ipa 只有 ${size} 字节，太小了`);
 log(`${name}  ${(size / 1048576).toFixed(1)} MB  sha256 ${sha256.slice(0, 16)}…`);
 
 // 安装清单：itms-services://?action=download-manifest&url=<这个文件>；iOS 照里面的地址下载 ipa
-const manifestName = `HGhubX-${version}-ios.plist`;
+const manifestName = `Hazel-${version}-ios.plist`;
 if (signed) writeFileSync(join(dl, manifestName), `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -93,7 +93,7 @@ if (signed) writeFileSync(join(dl, manifestName), `<?xml version="1.0" encoding=
         <key>bundle-identifier</key><string>${BUNDLE_ID}</string>
         <key>bundle-version</key><string>${version}</string>
         <key>kind</key><string>software</string>
-        <key>title</key><string>HGhubX</string>
+        <key>title</key><string>榛子</string>
       </dict>
     </dict>
   </array>
@@ -122,7 +122,7 @@ const up = (local, remoteName, hash) => {
 up(ipa, name, sha256);
 if (signed) up(join(dl, manifestName), manifestName);
 // 旧版本的 iOS 包各留最近 2 个
-ssh(host, `cd ${REL} && for p in 'HGhubX-*-ios-unsigned.ipa' 'HGhubX-*-ios.ipa' 'HGhubX-*-ios.plist'; do ls -1 $p 2>/dev/null | sort -V | head -n -2 | xargs -r rm -f; done`);
+ssh(host, `cd ${REL} && for p in 'HGhubX-*-ios-unsigned.ipa' 'HGhubX-*-ios.ipa' 'HGhubX-*-ios.plist' 'Hazel-*-ios-unsigned.ipa' 'Hazel-*-ios.ipa' 'Hazel-*-ios.plist'; do ls -1 $p 2>/dev/null | sort -V | head -n -2 | xargs -r rm -f; done`);
 up(mf, "latest.json");
 for (const f of [name, ...(signed ? [manifestName] : [])]) {
   const r = await fetch(`${PUBLIC_URL}/releases/${f}`, { method: "HEAD" });

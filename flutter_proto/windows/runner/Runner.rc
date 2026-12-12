@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "HGhubX" "\0"
-            VALUE "FileDescription", "HGhubX" "\0"
+            VALUE "CompanyName", "aimesh" "\0"
+            VALUE "FileDescription", "榛子 Hazel" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "HGhubX" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 HGhubX" "\0"
-            VALUE "OriginalFilename", "HGhubX.exe" "\0"
-            VALUE "ProductName", "HGhubX" "\0"
+            VALUE "InternalName", "Hazel" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 aimesh" "\0"
+            VALUE "OriginalFilename", "Hazel.exe" "\0"
+            VALUE "ProductName", "Hazel" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

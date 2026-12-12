@@ -1,26 +1,31 @@
-# HGhubX 服务端：Docker + NAS 的挂载地址，就这些。
-#   1) cp .env.example .env       填 NAS 的地址、共享路径、账号密码
+# 榛子 Hazel 服务器：Docker 跑起来，指向放影片的文件夹，就这些。
+#   1) 在这个目录建 .env，至少写一行  MEDIA_DIR=/你的/影片目录
 #   2) docker compose up -d --build
-#   3) docker compose logs hghubx  里面有第一个管理员设备的连接码；在客户端首屏输入即可
-# 之后在 App「设置 → 设备管理」里给其它设备创建设备号，不需要再碰命令行。
+#   3) 用浏览器打开  http://<这台机器的局域网 IP>:17680/setup ，用手机相机扫页面上的二维码，
+#      装好 App 就连上了（第一台设备是管理员）。命令行兜底：docker compose logs hazel 里有管理员连接码。
+# 之后在 App「设置 → 设备管理」里邀请其它设备，不需要再碰命令行。
 #
-# NAS 共享由 Docker 直接挂载（宿主机不用配 fstab，需要装 cifs-utils：apt install cifs-utils）。
-# 影片在本机目录而不是 NAS？把下面 media 卷换成：  driver_opts: { type: none, o: bind, device: /你的/影片目录 }
+# 影片在 NAS 的共享文件夹（SMB）而不是本机目录：把下面的 media 卷换成
+#   driver: local
+#   driver_opts: { type: cifs, device: "//NAS地址/共享名", o: "addr=NAS地址,username=…,password=…,vers=3.0,uid=1000,gid=1000,ro" }
+# （宿主机要装 cifs-utils）。
 #
-# 从外网访问（不用开路由器端口）：在 Cloudflare Zero Trust 建 Tunnel，Public Hostname 指向 http://hghubx:8080，
+# 从外网访问（不用开路由器端口）：在 Cloudflare Zero Trust 建 Tunnel，Public Hostname 指向 http://hazel:8080，
 # 把 token 写进 .env 的 TUNNEL_TOKEN，然后  docker compose --profile tunnel up -d
+# 设了外网地址就写进 .env 的 HAZEL_PUBLIC_URL（比如 https://media.example.com），命令行生成连接码时会给出邀请链接。
 services:
-  hghubx:
+  hazel:
     build: ../nas-backend
-    image: ${HGHUBX_IMAGE:-hghubx-nas:latest}
+    image: ${HAZEL_IMAGE:-hazel-server:latest}
     restart: unless-stopped
     environment:
-      HGHUBX_PUBLIC_URL: ${HGHUBX_PUBLIC_URL:-https://你的域名}   # 只用于命令行提示里显示服务器地址
+      HAZEL_PUBLIC_URL: ${HAZEL_PUBLIC_URL:-}
     volumes:
       - media:/media:ro
       - data:/data
     ports:
-      - "${HGHUBX_BIND:-127.0.0.1}:${HGHUBX_PORT:-17680}:8080"   # 默认只开给本机；局域网要访问就把 HGHUBX_BIND 设成 0.0.0.0
+      # 默认开给局域网（首次设置页和手机都要用）；只想给本机用就把 HAZEL_BIND 设成 127.0.0.1
+      - "${HAZEL_BIND:-0.0.0.0}:${HAZEL_PORT:-17680}:8080"
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -32,13 +37,13 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
-    depends_on: [hghubx]
+    depends_on: [hazel]
 
 volumes:
   data:
   media:
     driver: local
     driver_opts:
-      type: cifs
-      device: "//${NAS_HOST:?在 .env 里写 NAS_HOST}/${NAS_PATH:?在 .env 里写 NAS_PATH}"
-      o: "addr=${NAS_HOST},username=${NAS_USER:-guest},password=${NAS_PASS:-},vers=${NAS_VERS:-3.0},uid=1000,gid=1000,ro"
+      type: none
+      o: bind
+      device: ${MEDIA_DIR:?在 .env 里写 MEDIA_DIR=影片所在的目录}

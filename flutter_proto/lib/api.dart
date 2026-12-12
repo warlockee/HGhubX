@@ -6,6 +6,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+/// 产品名（界面里显示的）；英文名 Hazel
+const appName = '榛子';
+
 const defaultServer = String.fromEnvironment('HG_SERVER', defaultValue: 'https://media.infer.ing');
 
 class ApiError implements Exception {

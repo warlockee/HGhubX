@@ -143,12 +143,12 @@ if (macBuild) {
   if (code !== 0) die(`${h} 上 macOS 构建或冒烟测试失败（退出码 ${code}），日志 ${logFile}：\n${readFileSync(logFile, "utf8").split("\n").slice(-20).join("\n")}`);
   log(readFileSync(logFile, "utf8").match(/冒烟测试通过.*/)?.[0] || "macOS 冒烟测试通过");
   mkdirSync(join(dl, "macos"), { recursive: true });
-  for (const n of [`HGhubX-${version}-macos.zip`, `HGhubX-${version}.dmg`]) run("scp", ["-q", `${h}:hghubx-out/${version}/${n}`, join(dl, "macos", n)]);
+  for (const n of [`Hazel-${version}-macos.zip`, `Hazel-${version}.dmg`]) run("scp", ["-q", `${h}:hghubx-out/${version}/${n}`, join(dl, "macos", n)]);
 }
 const files = {};
 const want = {
-  windows: [`HGhubX-${version}-setup.exe`],
-  macos: [`HGhubX-${version}-macos.zip`, `HGhubX-${version}.dmg`],
+  windows: [`Hazel-${version}-setup.exe`],
+  macos: [`Hazel-${version}-macos.zip`, `Hazel-${version}.dmg`],
 };
 for (const [plat, names] of Object.entries(want)) {
   if (platforms !== "both" && platforms !== plat) continue;
@@ -163,19 +163,19 @@ function head(p, n, fromEnd = false) {
   readSync(fd, b, 0, n, fromEnd ? size - n : 0); closeSync(fd);
   return b;
 }
-const exe = files[`HGhubX-${version}-setup.exe`];
+const exe = files[`Hazel-${version}-setup.exe`];
 if (exe) {
   if (head(exe.path, 2).toString("latin1") !== "MZ") die("Windows 安装程序不是 exe");
   if (exe.size < 8 << 20) die(`Windows 安装程序只有 ${exe.size} 字节，太小了`);
 }
-const zip = files[`HGhubX-${version}-macos.zip`];
+const zip = files[`Hazel-${version}-macos.zip`];
 if (zip) {
-  const plist = run("unzip", ["-p", zip.path, "HGhubX.app/Contents/Info.plist"]).stdout;
-  if (!plist.includes("<string>com.hghubx.app</string>")) die("macOS 包的 bundle id 不是 com.hghubx.app");
+  const plist = run("unzip", ["-p", zip.path, "Hazel.app/Contents/Info.plist"]).stdout;
+  if (!plist.includes("<string>com.aimesh.player</string>")) die("macOS 包的 bundle id 不是 com.aimesh.player");
   if (!new RegExp(`<key>CFBundleShortVersionString</key>\\s*<string>${version.replace(/\./g, "\\.")}</string>`).test(plist)) die("macOS 包的版本号不对");
   const list = run("unzip", ["-l", zip.path]).stdout;
-  if (!/HGhubX\.app\/Contents\/MacOS\/HGhubX/.test(list)) die("macOS 包里没有可执行文件");
-  const dmg = files[`HGhubX-${version}.dmg`];
+  if (!/Hazel\.app\/Contents\/MacOS\/Hazel/.test(list)) die("macOS 包里没有可执行文件");
+  const dmg = files[`Hazel-${version}.dmg`];
   if (head(dmg.path, 512, true).subarray(0, 4).toString("latin1") !== "koly") die("dmg 格式不对");
 }
 for (const [n, f] of Object.entries(files)) log(`${n}  ${(f.size / 1048576).toFixed(1)} MB  sha256 ${f.sha256.slice(0, 16)}…`);
@@ -187,8 +187,8 @@ try { existing = cur0.trim() ? JSON.parse(cur0) : null; } catch { die("服务器
 const releasedAt = new Date().toISOString();
 const manifest = desktopEntries({
   existing, version, notes, releasedAt, minVersionCode,
-  windows: exe && { file: `HGhubX-${version}-setup.exe`, ...exe },
-  macos: zip && { file: `HGhubX-${version}-macos.zip`, ...zip, dmg: { file: `HGhubX-${version}.dmg`, ...files[`HGhubX-${version}.dmg`] } },
+  windows: exe && { file: `Hazel-${version}-setup.exe`, ...exe },
+  macos: zip && { file: `Hazel-${version}-macos.zip`, ...zip, dmg: { file: `Hazel-${version}.dmg`, ...files[`Hazel-${version}.dmg`] } },
 });
 const mf = join(dl, "latest.json");
 writeFileSync(mf, JSON.stringify(manifest, null, 2) + "\n");

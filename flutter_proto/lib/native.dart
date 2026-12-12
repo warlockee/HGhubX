@@ -1,4 +1,4 @@
-// 原生通道 "hghubx/native" 的 Dart 封装（实现见 android/app/src/main/kotlin/com/hghubx/app/MainActivity.kt；
+// 原生通道 "hazel/native" 的 Dart 封装（实现见 android/app/src/main/kotlin/com/aimesh/player/MainActivity.kt；
 // iOS 只实现了 physical，见 ios/Runner/AppDelegate.swift，转屏和震动用 Flutter 自带的）。
 import 'dart:async';
 import 'dart:io';
@@ -6,9 +6,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import 'desktop/legacy.dart';
-
-const _ch = MethodChannel('hghubx/native');
+const _ch = MethodChannel('hazel/native');
 
 class Native {
   static bool get android => Platform.isAndroid;
@@ -47,15 +45,6 @@ class Native {
   static Future<Map<String, dynamic>?> exitInfo() async =>
       android ? Map<String, dynamic>.from(await _ch.invokeMethod('exitInfo')) : null;
   static Future<void> ackExitInfo(int newest) => _ch.invokeMethod('ackExitInfo', {'newest': newest});
-
-  /// 旧版（Tauri）的 session.json / source.json / localStorage 原文；没有就是 null
-  static Future<Map<String, dynamic>> legacyState() async => android
-      ? Map<String, dynamic>.from(await _ch.invokeMethod('legacyState'))
-      : (Platform.isWindows || Platform.isMacOS)
-          ? await desktopLegacyState()
-          : <String, dynamic>{};
-  /// 桌面版不删旧版的文件：旧版可能还装着，用户自己卸载
-  static Future<void> legacyDone() async => android ? _ch.invokeMethod('legacyDone') : null;
 
   /// landscape / portrait / auto
   static Future<void> orientation(String mode) async {

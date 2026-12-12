@@ -154,7 +154,6 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 | `state.dart` | 全屏 / 影院 / 侧边栏 / 片库抽屉的全局状态，键盘分发（后注册的先处理） |
 | `theme.dart` | 旧版的色板（`Tok`）和 `isDesktop` |
 | `mpv_backend.dart` | video_player → mpv（media_kit）。从 video_player_media_kit 拷来改：没有声音设备时静音照放（`audio-fallback-to-null`）、网络缓存、音频设备报错不算播放失败 |
-| `legacy.dart` | 第一次启动迁移旧 Tauri 版的登录（`session.json` / `source.json`）和收藏等（Windows 读 WebView2 的 LevelDB，含 Snappy 解压；macOS 用 `/usr/bin/sqlite3` 读 WKWebView 的 localStorage）。测试：`dart run tool/test_legacy.dart <LevelDB 目录>` |
 | `update.dart` | 应用内更新：`latest.json` 的 `windows`（Inno Setup 安装程序，`/SILENT` 静默装，装完自动重开）/ `macos`（`.app` 的 zip，退出后脚本替换再打开） |
 | `crashlog.dart` | 没接住的 Dart 异常记到 `crash.log`，下次启动由 `crash.dart` 发到自己的服务器 |
 

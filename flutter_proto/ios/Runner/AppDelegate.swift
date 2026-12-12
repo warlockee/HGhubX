@@ -18,7 +18,7 @@ import UIKit
   }
 }
 
-/// 原生通道 "hghubx/native" 的 iOS 部分：只报手机实际朝向（界面锁着竖屏时，横过来自动进全屏）。
+/// 原生通道 "hazel/native" 的 iOS 部分：只报手机实际朝向（界面锁着竖屏时，横过来自动进全屏）。
 /// 别的方法（转屏、震动）在 Dart 里用 Flutter 自带的；安卓专用的（装 APK、旧版数据）Dart 那边不会在 iOS 上调。
 final class HGNative {
   static let shared = HGNative()
@@ -26,7 +26,7 @@ final class HGNative {
   private var last = ""
 
   func attach(_ messenger: FlutterBinaryMessenger) {
-    let ch = FlutterMethodChannel(name: "hghubx/native", binaryMessenger: messenger)
+    let ch = FlutterMethodChannel(name: "hazel/native", binaryMessenger: messenger)
     ch.setMethodCallHandler { _, result in result(FlutterMethodNotImplemented) }
     channel = ch
     UIDevice.current.beginGeneratingDeviceOrientationNotifications()

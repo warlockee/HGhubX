@@ -4,10 +4,10 @@
 #
 #   scripts/desktop/build-mac.sh <版本号> [输出目录]
 #
-# 产物：<输出目录>/HGhubX-<版本>-macos.zip（应用内更新用）、HGhubX-<版本>.dmg（第一次安装用）、smoke/（测试记录）。
-# 冒烟测试用改了 bundle id 的副本（com.hghubx.smoke），数据目录和设置都和真装的 HGhubX 分开，每次先清空：
+# 产物：<输出目录>/Hazel-<版本>-macos.zip（应用内更新用）、Hazel-<版本>.dmg（第一次安装用）、smoke/（测试记录）。
+# 冒烟测试用改了 bundle id 的副本（com.aimesh.player.smoke），数据目录和设置都和真装的榛子分开，每次先清空：
 # 所以每次都会走一遍硬件渲染（CI 的虚拟机没有显卡，测不到这条路），崩了或退回软件渲染都算失败。
-# 测试时屏幕上会弹出一个 HGhubX 窗口，大约半分钟后自动关掉。
+# 测试时屏幕上会弹出一个榛子窗口，大约半分钟后自动关掉。
 #
 # 签名：签名钥匙串（~/Library/Keychains/hghubx-signing.keychain-db）里有「Developer ID Application」证书时，
 # 用它签名（hardened runtime）并交苹果公证、把公证票据钉进 app 和 dmg：用户第一次打开不会被拦。
@@ -30,8 +30,9 @@ HAVE_FLUTTER=$(flutter --version 2>/dev/null | sed -n 's/^Flutter \([0-9.]*\).*/
 echo "== 构建 $V"
 flutter pub get >/dev/null
 flutter build macos --release
-APP=build/macos/Build/Products/Release/HGhubX.app
-lipo -info "$APP/Contents/MacOS/HGhubX"
+APP=build/macos/Build/Products/Release/Hazel.app
+lipo -info "$APP/Contents/MacOS/Hazel"
+/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist" | grep -qx com.aimesh.player || { echo "bundle id 不是 com.aimesh.player"; exit 1; }
 /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
 KC="$HOME/Library/Keychains/hghubx-signing.keychain-db"
 ID=
@@ -69,36 +70,36 @@ if [ -n "$ID" ]; then
 else
   echo "注意：签名钥匙串里没有 Developer ID 证书，用临时签名（用户第一次打开要右键 → 打开）"
 fi
-rm -f "$OUT/HGhubX-$V-macos.zip" "$OUT/HGhubX-$V.dmg"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/HGhubX-$V-macos.zip"
+rm -f "$OUT/Hazel-$V-macos.zip" "$OUT/Hazel-$V.dmg"
+ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Hazel-$V-macos.zip"
 DMGROOT=$(mktemp -d)
-ditto "$APP" "$DMGROOT/HGhubX.app" && ln -s /Applications "$DMGROOT/Applications"
-hdiutil create -quiet -volname "HGhubX $V" -srcfolder "$DMGROOT" -ov -format UDZO "$OUT/HGhubX-$V.dmg"
+ditto "$APP" "$DMGROOT/Hazel.app" && ln -s /Applications "$DMGROOT/Applications"
+hdiutil create -quiet -volname "榛子 Hazel $V" -srcfolder "$DMGROOT" -ov -format UDZO "$OUT/Hazel-$V.dmg"
 rm -rf "$DMGROOT"
 if [ -n "$ID" ]; then
   echo "== 公证 dmg"
-  codesign --force --timestamp --sign "$ID" --keychain "$KC" "$OUT/HGhubX-$V.dmg"
-  notarize "$OUT/HGhubX-$V.dmg"
-  xcrun stapler staple -q "$OUT/HGhubX-$V.dmg"
-  spctl -a -t open --context context:primary-signature -vv "$OUT/HGhubX-$V.dmg" 2>&1 | head -3
+  codesign --force --timestamp --sign "$ID" --keychain "$KC" "$OUT/Hazel-$V.dmg"
+  notarize "$OUT/Hazel-$V.dmg"
+  xcrun stapler staple -q "$OUT/Hazel-$V.dmg"
+  spctl -a -t open --context context:primary-signature -vv "$OUT/Hazel-$V.dmg" 2>&1 | head -3
 fi
 
-echo "== 冒烟测试（从 zip 解出来的副本，bundle id 改成 com.hghubx.smoke）"
+echo "== 冒烟测试（从 zip 解出来的副本，bundle id 改成 com.aimesh.player.smoke）"
 SM="$OUT/smoke"; rm -rf "$SM"; mkdir -p "$SM"
 X=$(mktemp -d)
-ditto -x -k "$OUT/HGhubX-$V-macos.zip" "$X"
-SAPP="$X/HGhubX.app"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.hghubx.smoke" "$SAPP/Contents/Info.plist"
+ditto -x -k "$OUT/Hazel-$V-macos.zip" "$X"
+SAPP="$X/Hazel.app"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.aimesh.player.smoke" "$SAPP/Contents/Info.plist"
 sign_app "$SAPP" 2>/dev/null
-DATA="$HOME/Library/Application Support/com.hghubx.smoke"
-rm -rf "$DATA"; defaults delete com.hghubx.smoke >/dev/null 2>&1 || true
+DATA="$HOME/Library/Application Support/com.aimesh.player.smoke"
+rm -rf "$DATA"; defaults delete com.aimesh.player.smoke >/dev/null 2>&1 || true
 
 SERVER_PID=; APP_PID=
 cleanup() {
   [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null || true
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
   cp "$DATA/crash.log" "$SM/" 2>/dev/null || true
-  ls -t ~/Library/Logs/DiagnosticReports/HGhubX* 2>/dev/null | head -1 | xargs -I{} cp {} "$SM/" 2>/dev/null || true
+  ls -t ~/Library/Logs/DiagnosticReports/Hazel* 2>/dev/null | head -1 | xargs -I{} cp {} "$SM/" 2>/dev/null || true
   rm -rf "$X"
 }
 trap cleanup EXIT
@@ -109,8 +110,8 @@ for i in $(seq 180); do [ -f "$SM/server.json" ] && break; sleep 1; done
 [ -f "$SM/server.json" ] || { tail "$SM/server.log"; echo "测试服务器没起来"; exit 1; }
 CODE=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["userCode"])' "$SM/server.json")
 
-HGHUBX_SMOKE_SERVER=http://127.0.0.1:$PORT HGHUBX_SMOKE_CODE="$CODE" HGHUBX_SMOKE_OUT="$SM/play.txt" \
-  "$SAPP/Contents/MacOS/HGhubX" > "$SM/app.log" 2>&1 &
+HAZEL_SMOKE_SERVER=http://127.0.0.1:$PORT HAZEL_SMOKE_CODE="$CODE" HAZEL_SMOKE_OUT="$SM/play.txt" \
+  "$SAPP/Contents/MacOS/Hazel" > "$SM/app.log" 2>&1 &
 APP_PID=$!; disown
 for i in $(seq 90); do
   grep -q '^playing' "$SM/play.txt" 2>/dev/null && break

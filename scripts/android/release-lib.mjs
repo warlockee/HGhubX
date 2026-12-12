@@ -36,7 +36,7 @@ export function sha256File(path) {
   });
 }
 
-/** 生成 latest.json 内容；existing 里 android 以外的平台（ios / macos）原样保留 */
+/** 生成 latest.json 内容：只改 android 条目（榛子 Hazel-x.y.z.apk），别的键原样保留 */
 export function buildManifest({ version, sha256, size, notes, releasedAt, minVersionCode = 0, existing = null }) {
   const keep = existing && typeof existing === "object" ? existing : {};
   return {
@@ -45,7 +45,7 @@ export function buildManifest({ version, sha256, size, notes, releasedAt, minVer
       version,
       versionCode: versionCodeOf(version),
       // ?v=哈希前缀：Cloudflare 按完整 URL 缓存，同版本号重发（内容变了）时不会拿到边缘缓存里的旧包
-      url: `releases/HGhubX-${version}.apk?v=${sha256.slice(0, 12)}`,
+      url: `releases/Hazel-${version}.apk?v=${sha256.slice(0, 12)}`,
       sha256,
       size,
       notes: notes || "",
@@ -54,6 +54,7 @@ export function buildManifest({ version, sha256, size, notes, releasedAt, minVer
     },
     ios: keep.ios ?? null,
     macos: keep.macos ?? null,
+    windows: keep.windows ?? null,
   };
 }
 
@@ -73,11 +74,11 @@ export function parseBadging(text) {
 /** 服务器上哪些旧 APK 该删：按版本从新到旧保留 keep 个，当前发布的永远保留 */
 export function pruneList(fileNames, currentVersion, keep = 5) {
   const items = fileNames
-    .map((n) => ({ n, v: /^HGhubX-(\d+\.\d+\.\d+)\.apk$/.exec(n)?.[1] }))
+    .map((n) => ({ n, v: /^Hazel-(\d+\.\d+\.\d+)\.apk$/.exec(n)?.[1] }))
     .filter((x) => x.v)
     .sort((a, b) => cmpVersion(b.v, a.v));
   const kept = new Set(items.slice(0, keep).map((x) => x.n));
-  kept.add(`HGhubX-${currentVersion}.apk`);
+  kept.add(`Hazel-${currentVersion}.apk`);
   return items.filter((x) => !kept.has(x.n)).map((x) => x.n);
 }
 
@@ -99,10 +100,10 @@ export function desktopEntries({ existing = null, version, notes = "", releasedA
 export function desktopPruneList(fileNames, currentVersion, keep = 3) {
   const out = [];
   for (const suffix of ["-setup.exe", "-macos.zip", ".dmg"]) {
-    const re = new RegExp(`^HGhubX-(\\d+\\.\\d+\\.\\d+)${suffix.replace(/\./g, "\\.")}$`);
+    const re = new RegExp(`^Hazel-(\\d+\\.\\d+\\.\\d+)${suffix.replace(/\./g, "\\.")}$`);
     const items = fileNames.map((n) => ({ n, v: re.exec(n)?.[1] })).filter((x) => x.v).sort((a, b) => cmpVersion(b.v, a.v));
     const kept = new Set(items.slice(0, keep).map((x) => x.n));
-    kept.add(`HGhubX-${currentVersion}${suffix}`);
+    kept.add(`Hazel-${currentVersion}${suffix}`);
     out.push(...items.filter((x) => !kept.has(x.n)).map((x) => x.n));
   }
   return out;

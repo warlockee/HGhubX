@@ -1,6 +1,6 @@
 // 邀请链接：https://get.infer.ing/join#s=<服务器地址>&c=<连接码>
 // 服务器地址和连接码都放在 # 后面：浏览器不会把它发给本站，本站日志里也不会有。
-// 手机：按钮唤起 App（hghubx://connect?s=…&c=…），没装就去下载页；电脑：给手机扫的二维码 + 复制链接给电脑版粘贴。
+// 手机：按钮唤起 App（hazel://connect?s=…&c=…），没装就去下载页；电脑：给手机扫的二维码 + 复制链接给电脑版粘贴。
 import { qrSvg } from "./qr.js";
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,7 @@ else {
   $("host").textContent = new URL(inv.server).host;
   $("server").textContent = inv.server;
   $("code").textContent = fmt;
-  const app = `hghubx://connect?s=${encodeURIComponent(inv.server)}&c=${inv.code}`;
+  const app = `hazel://connect?s=${encodeURIComponent(inv.server)}&c=${inv.code}`;
   if (mobile) {
     $("phone").hidden = false;
     $("open").href = app;

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// HGhubX NAS 后端：把本地影片目录包装成 HGhubX 的 edge_v1 接口。零依赖，Node >= 18，需要 ffmpeg/ffprobe。
+// 榛子 Hazel 服务器（原 HGhubX NAS 后端）：把本地影片目录包装成客户端用的 edge_v1 接口。零依赖，Node >= 18，需要 ffmpeg/ffprobe。
 //
 // 用法：  node server.mjs /path/to/media [--port 8080] [--cache ./cache] [--cache-max-gb 20]
 // 目录约定（按 NAS 内容自动分类）：
@@ -20,6 +20,8 @@ import { qrSvg } from "./qr.mjs";
 import { normCode, idOf, formatCode, addDevice, revokeDevice, listDevices, getDeviceCode } from "./codes-lib.mjs";
 
 const execFileP = promisify(execFile);
+// 环境变量：新名字 HAZEL_*，旧部署里的 HGHUBX_* 照样认
+const envOf = (k) => process.env[`HAZEL_${k}`] ?? process.env[`HGHUBX_${k}`];
 const argv = process.argv.slice(2);
 const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def; };
 const MEDIA_DIR = path.resolve(argv.find((a, i) => !a.startsWith("--") && !(argv[i - 1] || "").startsWith("--")) || process.env.MEDIA_DIR || "./media");
@@ -36,15 +38,15 @@ const IMAGE_EXT = [".jpg", ".jpeg", ".png", ".webp"];
 const OTHER = "其他";
 
 /* ───────────── 鉴权（可选） ─────────────
- * 设了 DATA_DIR（或 HGHUBX_CODES）就开启：除 /health 外一律要令牌；都不设则保持原来的「内网信任」行为。
+ * 设了 DATA_DIR（或 HAZEL_CODES）就开启：除 /health 外一律要令牌；都不设则保持原来的「内网信任」行为。
  * 令牌来源（任一）：请求头 Authorization: Bearer <会话令牌>，或路径前缀 /k/<会话令牌>/…
  * 路径前缀是给 <img>/<video>/HLS 用的：m3u8 里的相对分片地址会自动继承这个前缀。
  * 登录口令只能是设备连接码；登录成功发放该设备的会话令牌。 */
 // 签名密钥只是内部用的：会话令牌 = HMAC(它, 连接码)。它不能当密码登录，也不能当令牌用——
 // 想让一台设备进来，只有给它发连接码（node codes.mjs add "设备名"）。密钥换了，所有设备的会话都会失效。
-const CODES_FILE = process.env.HGHUBX_CODES || (DATA_DIR ? path.join(DATA_DIR, "codes.json") : ""); // 设备连接码清单（codes.mjs / App 里的「设备管理」维护）
-// 签名密钥：没手动设 HGHUBX_TOKEN 就自动生成一个存在清单旁边（secret 文件），重启后保持不变，设备不用重新输码
-let AUTH_SECRET = process.env.HGHUBX_TOKEN || "";
+const CODES_FILE = envOf("CODES") || (DATA_DIR ? path.join(DATA_DIR, "codes.json") : ""); // 设备连接码清单（codes.mjs / App 里的「设备管理」维护）
+// 签名密钥：没手动设 HAZEL_TOKEN 就自动生成一个存在清单旁边（secret 文件），重启后保持不变，设备不用重新输码
+let AUTH_SECRET = envOf("TOKEN") || "";
 if (!AUTH_SECRET && CODES_FILE) {
   const f = path.join(path.dirname(path.resolve(CODES_FILE)), "secret");
   try { AUTH_SECRET = fs.readFileSync(f, "utf8").trim(); } catch {}
@@ -55,7 +57,7 @@ if (!AUTH_SECRET && CODES_FILE) {
   }
 }
 const AUTH_ON = !!(AUTH_SECRET || CODES_FILE);
-if (AUTH_SECRET && !CODES_FILE) console.warn("[auth] 只设了 HGHUBX_TOKEN、没设 HGHUBX_CODES：没有任何连接码，所有请求都会被拒绝");
+if (AUTH_SECRET && !CODES_FILE) console.warn("[auth] 只设了 HAZEL_TOKEN、没设 HAZEL_CODES：没有任何连接码，所有请求都会被拒绝");
 const sessionOf = (seed) => crypto.createHmac("sha256", AUTH_SECRET).update(seed).digest("hex").slice(0, 40);
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 // 连接码清单：文件变了 2 秒内生效（新增 / 吊销都不用重启）
@@ -652,7 +654,7 @@ function sendJson(res, obj, code = 200) {
 }
 
 /** 设备管理（管理员专用）：列出 / 创建 / 撤销设备连接码。创建时才返回完整的码，列表只给后 4 位。 */
-function adminRoute(req, res, url) {
+function adminRoute(req, res, url, origin) {
   const p = url.pathname, q = url.searchParams;
   const reply = (data) => sendJson(res, { status: 1, data });
   try {
@@ -660,7 +662,7 @@ function adminRoute(req, res, url) {
     if (p === "/admin/devices/create") {
       const { code, entry } = addDevice(CODES_FILE, q.get("name"), { admin: q.get("admin") === "1" });
       invalidateCodes();
-      return reply({ id: idOf(code), name: entry.name, admin: !!entry.admin, code: formatCode(code), link: `hghubx://connect?c=${code}` });
+      return reply({ id: idOf(code), name: entry.name, admin: !!entry.admin, code: formatCode(code), link: joinLink(origin, code) });
     }
     if (p === "/admin/devices/code") {   // 重新查看某台设备的连接码（忘了复制的时候用，不必撤销重建）
       const id = q.get("id") || "";
@@ -774,7 +776,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith("/admin/")) {
       if (!AUTH_ON) return void res.writeHead(404).end("not found");
       if (!req.entry?.admin) return sendJson(res, { status: 0, msg: "需要管理员权限" }, 403);
-      return adminRoute(req, res, url);
+      return adminRoute(req, res, url, origin);
     }
     if (req.method === "POST" && url.pathname === "/diag/report") {
       if (AUTH_ON && !req.authed) return sendJson(res, { status: 0, msg: "未授权" }, 401);
@@ -877,7 +879,7 @@ const server = http.createServer(async (req, res) => {
         default: { const doc = subs.cues(id, ep); return doc ? sendJson(res, doc) : sendJson(res, { state: "idle" }, 404); }
       }
     }
-    if (url.pathname === "/" || url.pathname === "/health") return void res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end((AUTH_ON ? "ok\n" : `HGhubX NAS backend: ${LIBRARY.list.length} videos, ${LIBRARY.categories.length} categories\n`));
+    if (url.pathname === "/" || url.pathname === "/health") return void res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end((AUTH_ON ? "ok\n" : `Hazel server: ${LIBRARY.list.length} videos, ${LIBRARY.categories.length} categories\n`));
     res.writeHead(404).end("not found");
   } catch (e) {
     console.error(e);
@@ -895,9 +897,9 @@ const killJobs = () => { subs.shutdown(); for (const j of hlsJobs.values()) try 
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { killJobs(); process.exit(0); });
 process.on("exit", killJobs);
 
-// 由 HGhubX 应用拉起时：应用退出（包括崩溃）后自己也退出，避免留下孤儿进程
-if (process.env.HGHUBX_PARENT_PID) {
-  const parent = Number(process.env.HGHUBX_PARENT_PID);
+// 由桌面应用拉起时：应用退出（包括崩溃）后自己也退出，避免留下孤儿进程
+if (envOf("PARENT_PID")) {
+  const parent = Number(envOf("PARENT_PID"));
   setInterval(() => { try { process.kill(parent, 0); } catch { killJobs(); process.exit(0); } }, 2000).unref();
 }
 
@@ -906,10 +908,10 @@ if (CODES_FILE && listDevices(CODES_FILE).filter((d) => !d.revoked).length === 0
   const { code } = addDevice(CODES_FILE, "管理员", { admin: true });
   if (SETUP_FILE) fs.writeFileSync(SETUP_FILE, idOf(code), { mode: 0o600 });
   const bar = "═".repeat(52);
-  const pub = process.env.HGHUBX_PUBLIC_URL || "";
+  const pub = envOf("PUBLIC_URL") || "";
   console.log(`\n${bar}\n  还没有设备，已创建第一个管理员设备。\n\n      连接码：${formatCode(code)}\n\n  最方便：在局域网里用浏览器打开  http://<这台机器的 IP>:<端口>/setup\n  用手机扫页面上的二维码。` +
     (pub ? `\n  或者在 App 首屏粘贴：${joinLink(pub, code)}` : "") +
-    `\n  忘了这个码：docker compose exec hghubx node codes.mjs show 管理员\n${bar}\n`);
+    `\n  忘了这个码：docker compose exec hazel node codes.mjs show 管理员\n${bar}\n`);
 }
 
 await scan();

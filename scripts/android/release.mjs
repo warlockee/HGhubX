@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * 一条命令发安卓新版（1.4.0 起是 Flutter 版，工程在 flutter_proto/；旧的 Tauri 版发布脚本是 release-tauri.mjs）：
+ * 一条命令发安卓新版（榛子 Hazel，工程在 flutter_proto/）：
  * 改版本号（flutter_proto/pubspec.yaml）→ flutter build apk --release（gradle 用 ~/.hghubx 的正式密钥签名）
  * → 校验包名 / 版本 / 正式签名 → 先传 APK 再原子替换 latest.json → 线上核对。
- * 已安装的应用（不管是 Tauri 版还是 Flutter 版）都查 https://get.infer.ing/latest.json，自己会提示更新。
+ * 装好的应用查 https://get.infer.ing/latest.json 的 "android" 键，自己会提示更新。
  *
- *   node scripts/android/release.mjs --bump patch --notes "……"
+ *   node scripts/android/release.mjs --bump minor --notes "……"
  *   node scripts/android/release.mjs --dry-run          # 只构建、校验，不上传
  * 其它：--version x.y.z  --notes-file <路径>  --min-version-code <n>  --host <ssh 别名，默认 alien-hub>  --reuse-build
  * 发完把 flutter_proto/pubspec.yaml 提交，提交信息写 "release: vX.Y.Z"。
@@ -20,13 +20,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const proj = join(root, "flutter_proto");
 const REL = "/data/hghubx-web/releases";
 const PUBLIC_URL = "https://get.infer.ing";
-const PKG = "com.hghubx.app";
 
 const argv = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 const flag = (n) => argv.includes(n);
 const host = opt("--host") || "alien-hub";
 const dryRun = flag("--dry-run");
+const PKG = "com.aimesh.player";
 const log = (m) => console.log(`[release] ${m}`);
 const die = (m) => { console.error(`[release] 失败：${m}`); process.exit(1); };
 function run(cmd, args, o = {}) {
@@ -55,35 +55,40 @@ if (version !== cur) {
   log(`版本 ${cur} → ${version}（${versionCode}）`);
 }
 
-/* ——— 2. 构建 ——— */
+/* ——— 2–3. 构建并校验 ——— */
+const outDir = join(root, "release-out"); mkdirSync(outDir, { recursive: true });
 const built = join(proj, "build/app/outputs/flutter-apk/app-release.apk");
-if (!flag("--reuse-build")) {
+const name = `Hazel-${version}.apk`, apk = join(outDir, name);
+if (!flag("--reuse-build") || !existsSync(apk)) {
   log("flutter build apk --release …");
-  run("flutter", ["build", "apk", "--release", "--target-platform", "android-arm64"], { cwd: proj, inherit: true });   // 和旧版一样只要 arm64：安装包小一半多
+  // 只要 arm64：安装包小一半多
+  const r = spawnSync("flutter", ["build", "apk", "--release", "--target-platform", "android-arm64"], { cwd: proj, stdio: "inherit" });
+  if (r.status !== 0) die(`flutter build apk 失败${r.error ? `：${r.error.message}（PATH 里有 flutter 吗？）` : ""}`);
+  if (!existsSync(built)) die(`没找到构建产物：${built}`);
+  copyFileSync(built, apk);
 }
-if (!existsSync(built)) die(`没找到构建产物：${built}`);
-
-/* ——— 3. 校验 ——— */
-const ver = run(bt("apksigner"), ["verify", "--verbose", "--print-certs", built]).stdout;
+const ver = run(bt("apksigner"), ["verify", "--verbose", "--print-certs", apk]).stdout;
 if (!/Verified using v2 scheme[^\n]*true/.test(ver)) die("没有通过 v2 签名校验");
-if (!/certificate DN: CN=HGhubX/.test(ver)) die("不是用正式密钥签的（可能退回了调试签名）");
-const b = parseBadging(run(bt("aapt"), ["dump", "badging", built]).stdout);
-if (b.name !== PKG) die(`包名不对：${b.name}`);
+if (!/certificate DN: CN=HGhubX/.test(ver)) die("不是用正式密钥签的（可能退回了调试签名）");   // 签名证书沿用原来那把（~/.hghubx）
+const badging = run(bt("aapt"), ["dump", "badging", apk]).stdout;
+const b = parseBadging(badging);
+if (b.name !== PKG) die(`包名不对：${b.name}，应该是 ${PKG}`);
 if (b.versionName !== version || b.versionCode !== versionCode) die(`APK 里的版本 ${b.versionName}/${b.versionCode} 与期望 ${version}/${versionCode} 不符`);
 if (b.debuggable) die("这是 debuggable 的包，不能发布");
+if (/application-label:'([^']*)'/.exec(badging)?.[1] !== "榛子") die("应用名不是「榛子」");
+// 局域网里自架的服务器是 http：不允许明文的话系统播放器不肯取流
+const tree = run(bt("aapt"), ["dump", "xmltree", apk, "AndroidManifest.xml"]).stdout;
+if (!/usesCleartextTraffic\([^)]*\)=\(type 0x12\)0xffffffff/.test(tree)) die("清单里没有 usesCleartextTraffic=true：局域网 http 服务器会放不了");
 // 原生库：每个架构目录都得有 libflutter.so，否则装在那种设备上一打开就闪退（1.4.0 踩过）
-const libs = run("unzip", ["-Z1", built]).stdout.split("\n").filter((l) => l.startsWith("lib/"));
+const libs = run("unzip", ["-Z1", apk]).stdout.split("\n").filter((l) => l.startsWith("lib/"));
 const abis = [...new Set(libs.map((l) => l.split("/")[1]))];
 const broken = abis.filter((a) => !libs.includes(`lib/${a}/libflutter.so`));
 if (broken.length) die(`这些架构缺 libflutter.so：${broken.join(", ")}（检查 build.gradle.kts 的 abiFilters）`);
 if (abis.join() !== "arm64-v8a") die(`原生库架构应只有 arm64-v8a，实际是 ${abis.join(", ")}`);
-const outDir = join(root, "release-out"); mkdirSync(outDir, { recursive: true });
-const name = `HGhubX-${version}.apk`, apk = join(outDir, name);
-copyFileSync(built, apk);
 const sha256 = await sha256File(apk), size = statSync(apk).size;
 log(`${name}  ${(size / 1048576).toFixed(1)} MB  sha256 ${sha256.slice(0, 16)}…`);
 
-/* ——— 4. latest.json：保留里面别的平台（ios / macos）的条目 ——— */
+/* ——— 4. latest.json：只改 android 条目，别的键（ios / macos / windows）原样保留 ——— */
 let existing = null;
 if (!dryRun) {
   const cur0 = ssh(`cat ${REL}/latest.json 2>/dev/null || true`, { allowFail: true }).stdout;

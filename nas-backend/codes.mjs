@@ -5,11 +5,11 @@
 //   node codes.mjs revoke <名称|编号|码>          吊销（立即生效，其它设备不受影响）
 //   node codes.mjs set-admin <名称|编号|码>       设为管理员；加 --off 取消
 //   node codes.mjs show <名称|编号>               再次显示完整的码
-// 清单文件：HGHUBX_CODES，或 DATA_DIR/codes.json（Docker 里已设好），否则 ./codes.json。服务 2 秒内自动重读，不用重启。
+// 清单文件：HAZEL_CODES（旧名 HGHUBX_CODES），或 DATA_DIR/codes.json（Docker 里已设好），否则 ./codes.json。服务 2 秒内自动重读，不用重启。
 import { addDevice, revokeDevice, setAdmin, listDevices, loadDoc, formatCode, normCode, idOf } from "./codes-lib.mjs";
 
-const FILE = process.env.HGHUBX_CODES || (process.env.DATA_DIR ? `${process.env.DATA_DIR}/codes.json` : "./codes.json");
-const SERVER = process.env.HGHUBX_PUBLIC_URL || "https://media.infer.ing";
+const FILE = process.env.HAZEL_CODES || process.env.HGHUBX_CODES || (process.env.DATA_DIR ? `${process.env.DATA_DIR}/codes.json` : "./codes.json");
+const SERVER = process.env.HAZEL_PUBLIC_URL || process.env.HGHUBX_PUBLIC_URL || "";
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith("--")));
 const [cmd, ...rest] = args.filter((a) => !a.startsWith("--"));
@@ -20,7 +20,7 @@ try {
   if (cmd === "add") {
     if (!arg) die('用法: codes.mjs add "设备名" [--admin]');
     const { code, entry } = addDevice(FILE, arg, { admin: flags.has("--admin") });
-    console.log(`设备「${entry.name}」${entry.admin ? "（管理员）" : ""}的连接码：\n\n    ${formatCode(code)}\n\n服务器 ${SERVER}（客户端已内置）。\n二维码内容：hghubx://connect?c=${code}`);
+    console.log(`设备「${entry.name}」${entry.admin ? "（管理员）" : ""}的连接码：\n\n    ${formatCode(code)}\n\n${SERVER ? `邀请链接（发给对方，或做成二维码）：\n    https://get.infer.ing/join#s=${encodeURIComponent(SERVER)}&c=${code}` : "客户端首屏填服务器地址和这个码。设了 HAZEL_PUBLIC_URL 这里会给出邀请链接。"}`);
   } else if (cmd === "list") {
     const list = listDevices(FILE);
     for (const e of list) console.log(`${e.revoked ? "✗ 已吊销" : "✓       "}  ${e.id}  ····-····-${e.last4}  ${e.admin ? "[管理员] " : ""}${e.name}  ${e.created.slice(0, 10)}`);

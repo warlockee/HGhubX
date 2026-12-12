@@ -1,4 +1,4 @@
-// HGhubX 安卓版（Flutter）：原生界面 + 系统播放器（ExoPlayer）。
+// 榛子 Hazel（Flutter）：安卓 / iPhone / Windows / macOS 一套代码。
 // 外壳：输码登录 → 三个标签（首页信息流 / 搜索 / 我的）；返回键链；启动后的崩溃上报和更新检查。
 // 各部分：api.dart 接口 · store.dart 本地状态与旧版迁移 · feed.dart 信息流与播放器 · home.dart 首页 ·
 // library.dart 片库与队列 · search.dart 搜索 · profile.dart 我的 / 设置 / 设备管理 · subtitles.dart 字幕 ·
@@ -45,7 +45,7 @@ class App extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Store.i,
     builder: (_, __) => MaterialApp(
-      title: 'HGhubX',
+      title: appName,
       navigatorKey: navKey,
       debugShowCheckedModeBanner: false,
       theme: isDesktop ? buildDeskTheme(Store.i.dark) : buildTheme(Store.i.dark),
@@ -221,7 +221,7 @@ class _LoginPageState extends State<LoginPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('HGhubX', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
+                const Text(appName, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 Text('点管理员发来的邀请链接会自动连上；也可以粘贴邀请链接，或手动输入连接码。', style: TextStyle(color: Theme.of(context).hintColor, height: 1.5)),
                 const SizedBox(height: 16),

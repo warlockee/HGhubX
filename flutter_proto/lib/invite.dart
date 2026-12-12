@@ -1,7 +1,7 @@
 // 邀请：服务器地址 + 设备连接码。三种写法都认：
 //   https://get.infer.ing/join#s=<服务器>&c=<码>   管理员分享出去的链接（二维码里也是它）
-//   hghubx://connect?s=<服务器>&c=<码>              邀请页「在 App 里打开」唤起的链接
-//   hghubx://connect?c=<码>、XXXX-XXXX-XXXX        只有码：用当前服务器
+//   hazel://connect?s=<服务器>&c=<码>               邀请页「在 App 里打开」唤起的链接
+//   hazel://connect?c=<码>、XXXX-XXXX-XXXX          只有码：用当前服务器
 import 'api.dart';
 
 const joinBase = 'https://get.infer.ing/join';
@@ -45,7 +45,7 @@ class Invite {
     final s = (raw ?? '').trim();
     if (s.isEmpty) return null;
     final u = Uri.tryParse(s);
-    if (u != null && (u.scheme == 'http' || u.scheme == 'https' || u.scheme == 'hghubx') && (u.hasFragment || u.hasQuery)) {
+    if (u != null && (u.scheme == 'http' || u.scheme == 'https' || u.scheme == 'hazel') && (u.hasFragment || u.hasQuery)) {
       final q = {...u.queryParameters, ..._params(u.fragment)};
       final c = normCode(q['c'] ?? '');
       if (c.length != 12) return null;

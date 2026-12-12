@@ -35,13 +35,14 @@ test("latest.json：永不缓存、JSON、结构正确", async () => {
 });
 
 test("APK：类型 / 附件文件名 / 长缓存 / Range / 哈希与清单一致", async () => {
-  const a = (await (await get("/latest.json")).json()).android;
+  const j = await (await get("/latest.json")).json();
+  const a = j.android;
   const u = new URL(a.url, base + "/latest.json");
   const apkUrl = u.pathname + u.search;
   const head = await get(apkUrl, {}, "HEAD");
   assert.equal(head.status, 200);
   assert.equal(head.headers.get("content-type"), "application/vnd.android.package-archive");
-  assert.equal(head.headers.get("content-disposition"), `attachment; filename="HGhubX-${a.version}.apk"`);
+  assert.equal(head.headers.get("content-disposition"), `attachment; filename="${u.pathname.split("/").pop()}"`);
   assert.match(head.headers.get("cache-control"), /max-age=31536000/);
   assert.match(head.headers.get("cache-control"), /immutable/);
   assert.equal(head.headers.get("accept-ranges"), "bytes");
@@ -84,7 +85,7 @@ test("邀请页 /join：HTML、不缓存、join.js 带版本号、链接解析",
   const js = /src="(join\.js\?v=[0-9a-f]{10})"/.exec(html);
   assert.ok(js, "join.js 带内容哈希");
   const src = await (await get("/" + js[1])).text();
-  assert.ok(src.includes("parseInvite") && src.includes("hghubx://connect"));
+  assert.ok(src.includes("parseInvite") && src.includes("hazel://connect"));
   const { parseInvite } = await import("data:text/javascript," + encodeURIComponent(src.replace(/^import .*$/m, "const qrSvg = () => '';").replace(/^const inv[\s\S]*$/m, "")));
   assert.deepEqual(parseInvite("#s=" + encodeURIComponent("http://192.168.1.10:17680/") + "&c=abcd-efgh-2345"), { server: "http://192.168.1.10:17680", code: "ABCDEFGH2345" });
   assert.equal(parseInvite("#s=javascript%3Aalert(1)&c=ABCDEFGH2345"), null, "只认 http/https 地址");

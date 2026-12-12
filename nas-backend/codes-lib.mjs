@@ -81,5 +81,5 @@ export function listDevices(file) {
 export function getDeviceCode(file, id) {
   const e = active(loadDoc(file)).find((x) => idOf(x.code) === id);
   if (!e) throw new Error("没有这台设备");
-  return { name: e.name || "", code: formatCode(e.code), link: `hghubx://connect?c=${normCode(e.code)}` };
+  return { name: e.name || "", code: formatCode(e.code), link: `hazel://connect?c=${normCode(e.code)}` };
 }

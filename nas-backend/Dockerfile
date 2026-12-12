@@ -1,4 +1,4 @@
-# HGhubX NAS 后端（仅播放服务：目录扫描、封面、直连 / HLS、读取同目录 .srt）。
+# 榛子 Hazel 服务器（仅播放服务：目录扫描、封面、直连 / HLS、读取同目录 .srt）。
 # 字幕「生成」依赖 whisper / Python / 本地大模型，不在镜像里；已有的 .srt 照常读取。
 FROM node:22-alpine
 RUN apk add --no-cache ffmpeg tini
