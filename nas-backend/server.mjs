@@ -16,6 +16,7 @@ import crypto from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createSubtitles } from "./subtitles.mjs";
+import { qrSvg } from "./qr.mjs";
 import { normCode, idOf, formatCode, addDevice, revokeDevice, listDevices, getDeviceCode } from "./codes-lib.mjs";
 
 const execFileP = promisify(execFile);
@@ -712,6 +713,39 @@ async function iosEnroll(req, res) {
   res.writeHead(301, { Location: "https://get.infer.ing/ios-registered.html" }).end();
 }
 
+/* 首次设置页：新装的服务器第一次启动时自动建了第一个管理员设备（见文件末尾），把它的连接码做成二维码放在
+ * http://<服务器>:<端口>/setup，用手机相机一扫就能连上，不用去翻容器日志。
+ * 只在「第一个管理员还没登录过」时开放（DATA_DIR/setup-pending 记着它的编号，它一登录就删掉），
+ * 且只对局域网 / 本机直连的请求开放：经过反向代理或 Cloudflare Tunnel 来的（带转发头）、公网地址来的一律看不到码。 */
+const JOIN_BASE = "https://get.infer.ing/join";
+const SETUP_FILE = DATA_DIR ? path.join(DATA_DIR, "setup-pending") : "";
+const setupPending = () => { try { return fs.readFileSync(SETUP_FILE, "utf8").trim(); } catch { return ""; } };
+const isPrivateIp = (ip) => {
+  ip = String(ip || "").replace(/^::ffff:/, "");
+  return ip === "::1" || /^127\./.test(ip) || /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip) || /^169\.254\./.test(ip) || /^f[cd][0-9a-f]{2}:/i.test(ip) || /^fe80:/i.test(ip);
+};
+const directLan = (req) => !req.headers["cf-connecting-ip"] && !req.headers["x-forwarded-for"] && !req.headers["x-real-ip"] && !req.headers.forwarded && isPrivateIp(req.socket.remoteAddress);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const joinLink = (server, code) => `${JOIN_BASE}#s=${encodeURIComponent(server)}&c=${normCode(code)}`;
+function setupPage(req, res, origin) {
+  const page = (body) => void res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" }).end(
+    `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服务器设置</title>` +
+    `<style>body{font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;color:#1d1d1f}h1{font-size:24px}code{font-size:20px;letter-spacing:1px;background:#f2f2f2;padding:2px 8px;border-radius:6px}.qr{width:240px;height:240px;margin:16px 0}.note{color:#666;font-size:14px}a{color:#0a66c2}</style>${body}</html>`);
+  const id = setupPending();
+  if (!id) return page(`<h1>服务器已在运行</h1><p>设置已完成。添加新设备：在已连接的 App 里打开「我的 → 设置 → 设备管理」。</p>`);
+  if (!directLan(req)) return page(`<h1>请在局域网里打开</h1><p>为了安全，管理员连接码只给同一局域网里直接访问的浏览器看。请用和服务器同一网络的电脑或手机打开 <b>http://&lt;服务器的局域网 IP&gt;:&lt;端口&gt;/setup</b>。</p>`);
+  let code;
+  try { code = getDeviceCode(CODES_FILE, id).code; } catch { return page(`<h1>服务器已在运行</h1><p>第一个管理员设备已被撤销。命令行可以重新创建：<br><code style="font-size:14px">node codes.mjs add 管理员 --admin</code></p>`); }
+  const local = /^(localhost|127\.|\[::1\])/.test(String(req.headers.host || ""));
+  const link = joinLink(origin, code);
+  page(`<h1>服务器装好了</h1><p>用手机相机扫这个码，按提示装好 App 后会自动连上这台服务器（第一台设备是管理员）。</p>` +
+    (local ? `<p class="note"><b>注意：</b>你是用 localhost 打开的，手机连不上这个地址。请换成服务器的局域网 IP 打开这一页再扫，比如 http://192.168.1.10:${esc(String(req.headers.host).split(":")[1] || PORT)}/setup。</p>` : "") +
+    `<div class="qr">${qrSvg(link)}</div>` +
+    `<p>电脑上：装好 App 后在首屏粘贴这个链接：<br><a href="${esc(link)}">${esc(link)}</a></p>` +
+    `<p>或者手动填写：服务器 <code style="font-size:15px">${esc(origin)}</code> 连接码 <code>${esc(code)}</code></p>` +
+    `<p class="note">第一台设备连上后这一页就关闭。之后在 App 的「设备管理」里给家人和其它设备生成邀请。</p>`);
+}
+
 const server = http.createServer(async (req, res) => {
   const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
   const origin = `${proto}://${req.headers.host}`;
@@ -719,6 +753,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, origin);
   try {
     if (req.method === "POST" && url.pathname === "/ios/enroll") return await iosEnroll(req, res);
+    if (AUTH_ON && req.method === "GET" && (url.pathname === "/setup" || (url.pathname === "/" && /text\/html/.test(req.headers.accept || "")))) return setupPage(req, res, origin);
     if (AUTH_ON && url.pathname !== "/health") {
       const ip = clientIp(req);
       const deny = (code, msg) => void res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }).end(JSON.stringify({ status: 0, msg }));
@@ -770,6 +805,8 @@ const server = http.createServer(async (req, res) => {
         if (isLoginPath && blocked(req.clientIp)) { res.end(JSON.stringify(fail("尝试次数过多，请 10 分钟后再试"))); return; }
         const sess = isLoginPath ? sessionForPassword(body?.password) : "";
         if (sess) {
+          const pend = setupPending();
+          if (pend && codes().bySession.get(sess)?.id === pend) fs.rmSync(SETUP_FILE, { force: true });   // 第一台设备连上了：关闭首次设置页
           const name = codes().bySession.get(sess)?.name || body?.username || "NAS";
           res.end(JSON.stringify(ok({ token: sess, user: { ...USER, username: name, nickname: name, media_key: sess, ...(codes().bySession.get(sess)?.admin ? { is_admin: true } : {}) } })));
         } else {
@@ -864,11 +901,15 @@ if (process.env.HGHUBX_PARENT_PID) {
   setInterval(() => { try { process.kill(parent, 0); } catch { killJobs(); process.exit(0); } }, 2000).unref();
 }
 
-// 第一次启动、还没有任何设备：自动建第一个管理员设备并把连接码打印出来（之后在 App「设备管理」里建其它设备）
+// 第一次启动、还没有任何设备：自动建第一个管理员设备，连接码打印到日志，同时在 /setup 页面给出二维码（见 setupPage）
 if (CODES_FILE && listDevices(CODES_FILE).filter((d) => !d.revoked).length === 0) {
   const { code } = addDevice(CODES_FILE, "管理员", { admin: true });
+  if (SETUP_FILE) fs.writeFileSync(SETUP_FILE, idOf(code), { mode: 0o600 });
   const bar = "═".repeat(52);
-  console.log(`\n${bar}\n  还没有设备，已创建第一个管理员设备。\n\n      连接码：${formatCode(code)}\n\n  在客户端首屏输入它即可。之后在 App「设置 → 设备管理」\n  里给其它设备创建设备号。忘了这个码：\n      docker compose exec hghubx node codes.mjs show 管理员\n${bar}\n`);
+  const pub = process.env.HGHUBX_PUBLIC_URL || "";
+  console.log(`\n${bar}\n  还没有设备，已创建第一个管理员设备。\n\n      连接码：${formatCode(code)}\n\n  最方便：在局域网里用浏览器打开  http://<这台机器的 IP>:<端口>/setup\n  用手机扫页面上的二维码。` +
+    (pub ? `\n  或者在 App 首屏粘贴：${joinLink(pub, code)}` : "") +
+    `\n  忘了这个码：docker compose exec hghubx node codes.mjs show 管理员\n${bar}\n`);
 }
 
 await scan();

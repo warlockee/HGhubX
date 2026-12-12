@@ -27,7 +27,18 @@ try {
   assert.ok(m, "第一次启动打印第一个管理员的连接码：\n" + a.log());
   assert.ok(fs.existsSync(path.join(DATA, "secret")) && fs.existsSync(path.join(DATA, "codes.json")), "密钥和清单都落在 DATA_DIR");
   assert.equal((fs.statSync(path.join(DATA, "secret")).mode & 0o077), 0, "密钥文件只有本人可读");
+  // 首次设置页：局域网直连能看到码和二维码；经代理 / Tunnel 来的看不到；第一台设备登录后关闭
+  const page = async (h = {}) => (await fetch(a.B + "/setup", { headers: h })).text();
+  const p0 = await page();
+  assert.ok(p0.includes(m[1]) && p0.includes("<svg") && p0.includes("get.infer.ing/join#s=" + encodeURIComponent(a.B) + "&amp;c=" + m[1].replace(/-/g, "")), "设置页给出连接码和邀请二维码：\n" + p0.slice(0, 600));
+  assert.ok(p0.includes("localhost") === false || p0.includes("局域网 IP"), "用 127.0.0.1 打开时提醒换局域网地址");
+  assert.ok(!(await page({ "x-forwarded-for": "1.2.3.4" })).includes(m[1]), "经过代理来的请求看不到连接码");
+  assert.ok(!(await page({ "cf-connecting-ip": "1.2.3.4" })).includes(m[1]), "经 Cloudflare Tunnel 来的请求看不到连接码");
+  assert.ok((await (await fetch(a.B + "/", { headers: { accept: "text/html" } })).text()).includes(m[1]), "浏览器打开根路径也进设置页");
+  assert.equal((await fetch(a.B + "/")).status, 401, "非浏览器访问根路径仍然 401");
   const r1 = await a.login(m[1]);
+  const p1 = await page();
+  assert.ok(!p1.includes(m[1]) && p1.includes("设置已完成"), "第一台设备登录后设置页不再显示连接码");
   assert.equal(r1.status, 1, "打印出来的码能登录"); assert.equal(r1.data.user.is_admin, true, "第一个设备是管理员");
   assert.equal((await fetch(a.B + "/library/status")).status, 401, "没令牌仍然 401（默认就是安全的）");
   assert.ok(fs.existsSync(path.join(DATA, "cache")), "缓存目录也在 DATA_DIR 下");
@@ -35,6 +46,7 @@ try {
   // 重启：不再打印新码，旧码和旧会话都还有效（密钥没变）
   b = await run();
   assert.ok(!/还没有设备/.test(b.log()), "已经有设备就不再自动创建：\n" + b.log());
+  assert.ok(!(await (await fetch(b.B + "/setup")).text()).includes(m[1]), "重启后设置页也保持关闭");
   const r2 = await b.login(m[1]);
   assert.equal(r2.status, 1); assert.equal(r2.data.token, r1.data.token, "重启后会话令牌不变——设备不用重新输码");
   console.log("nas-bootstrap: all checks passed");

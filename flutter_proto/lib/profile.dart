@@ -5,8 +5,10 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'api.dart';
+import 'invite.dart';
 import 'desktop/state.dart';
 import 'desktop/theme.dart';
 import 'desktop/update.dart';
@@ -334,29 +336,60 @@ class _DevicesPageState extends State<DevicesPage> {
     }
   }
 
-  Future<void> _showCode(String title, Map d) => showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('「${d['name']}」的连接码', style: const TextStyle(color: Colors.grey)),
-            const SizedBox(height: 8),
-            SelectableText('${d['code']}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: 1.5, fontFeatures: [FontFeature.tabularFigures()])),
-            const SizedBox(height: 8),
-            const Text('在新设备上打开 HGhubX，输入这串连接码即可。', style: TextStyle(fontSize: 13)),
-          ]),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: '${d['code']}'));
-                toast('已复制连接码');
-              },
-              child: const Text('复制'),
+  /// 邀请：二维码（手机相机扫）+ 链接（发给对方 / 电脑版粘贴）+ 连接码（手填）
+  Future<void> _showCode(String title, Map d) {
+    final server = widget.api.server;
+    final link = Invite.link(server, '${d['code']}');
+    final host = Uri.tryParse(server)?.host ?? '';
+    final local = host == 'localhost' || host.startsWith('127.') || host == '::1';
+    return showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('邀请「${d['name']}」：用那台手机的相机扫码，或者把链接发给它。', style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                color: Colors.white,
+                padding: const EdgeInsets.all(10),
+                child: QrImageView(data: link, size: 200, backgroundColor: Colors.white, key: const Key('invite-qr')),
+              ),
             ),
-            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('好')),
-          ],
+            if (local) ...[
+              const SizedBox(height: 8),
+              const Text('注意：本机是用 localhost 连的，别的设备用这个地址连不上。请在别的设备上手动填服务器的局域网地址。',
+                  style: TextStyle(fontSize: 12, color: Colors.orangeAccent)),
+            ],
+            const SizedBox(height: 12),
+            Text('服务器 ${serverLabel(server)}', style: const TextStyle(color: Colors.grey, fontSize: 13)),
+            const SizedBox(height: 4),
+            SelectableText('${d['code']}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: 1.5, fontFeatures: [FontFeature.tabularFigures()])),
+            const SizedBox(height: 8),
+            const Text('这个链接和码相当于钥匙，只发给要邀请的人。', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          ]),
         ),
-      );
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: '${d['code']}'));
+              toast('已复制连接码');
+            },
+            child: const Text('复制连接码'),
+          ),
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: link));
+              toast('已复制邀请链接');
+            },
+            child: const Text('复制邀请链接'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('好')),
+        ],
+      ),
+    );
+  }
 
   Future<void> _create() async {
     final name = TextEditingController();
@@ -365,7 +398,7 @@ class _DevicesPageState extends State<DevicesPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: const Text('添加设备'),
+          title: const Text('邀请新设备'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: '设备名，比如「客厅电视」')),
             CheckboxListTile(
@@ -380,7 +413,7 @@ class _DevicesPageState extends State<DevicesPage> {
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
             FilledButton(
                 onPressed: () => name.text.trim().isEmpty ? toast('先给设备起个名字') : Navigator.pop(ctx, true),
-                child: const Text('生成连接码')),
+                child: const Text('生成邀请')),
           ],
         ),
       ),
@@ -389,7 +422,7 @@ class _DevicesPageState extends State<DevicesPage> {
     try {
       final d = await widget.api.createDevice(name.text.trim(), admin);
       await _load();
-      if (mounted) await _showCode('已添加设备', d);
+      if (mounted) await _showCode('邀请已生成', d);
     } catch (e) {
       toast('$e');
     }
@@ -400,7 +433,7 @@ class _DevicesPageState extends State<DevicesPage> {
     final ds = devices;
     return Scaffold(
       appBar: AppBar(title: const Text('设备管理')),
-      floatingActionButton: FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add_rounded), label: const Text('添加设备')),
+      floatingActionButton: FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add_rounded), label: const Text('邀请设备')),
       body: ds == null
           ? Center(child: err == null ? const CircularProgressIndicator() : Column(mainAxisSize: MainAxisSize.min, children: [Text(err!), TextButton(onPressed: _load, child: const Text('重试'))]))
           : RefreshIndicator(
@@ -421,7 +454,7 @@ class _DevicesPageState extends State<DevicesPage> {
                             toast('$e');
                           }
                         },
-                        child: const Text('连接码'),
+                        child: const Text('邀请'),
                       ),
                       if (d['id'] != self)
                         TextButton(

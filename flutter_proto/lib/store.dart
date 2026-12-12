@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'invite.dart';
 import 'native.dart';
 
 class Hist {
@@ -40,6 +41,8 @@ class Store extends ChangeNotifier {
   bool isAdmin = false;
   /// 会话失效后回到输码页时显示的提示
   String? gateNotice;
+  /// 点邀请链接打开 App 时带进来的邀请，输码页拿去直接连（不存盘）
+  Invite? pendingInvite;
 
   // 本地数据
   List<int> favs = [];
@@ -180,6 +183,12 @@ class Store extends ChangeNotifier {
     isAdmin = user['is_admin'] == true;
     gateNotice = null;
     changed(now: true);
+  }
+
+  /// 收到邀请（深度链接）：没登录就交给输码页；已经登录的由调用方先确认、退出再交
+  void offerInvite(Invite inv) {
+    pendingInvite = inv;
+    notifyListeners();
   }
 
   void signOut({String? notice}) {

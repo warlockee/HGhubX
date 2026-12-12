@@ -31,6 +31,15 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 邀请链接：邀请页的「在 App 里打开」→ hghubx://connect?s=服务器&c=连接码（lib/links.dart 处理） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="hghubx" android:host="connect"/>
+            </intent-filter>
+            <!-- 链接由 app_links 交给 Dart，不让 Flutter 当成页面路由 -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"

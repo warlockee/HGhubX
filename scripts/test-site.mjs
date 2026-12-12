@@ -73,3 +73,20 @@ test("不列目录、不暴露别的路径", async () => {
     assert.doesNotMatch(await r.text(), /Index of|autoindex/i);
   }
 });
+
+test("邀请页 /join：HTML、不缓存、join.js 带版本号、链接解析", async () => {
+  const r = await get("/join");
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type"), /text\/html/);
+  assert.match(r.headers.get("cache-control"), /no-cache/);
+  assert.match(r.headers.get("content-security-policy"), /default-src 'none'/);
+  const html = await r.text();
+  const js = /src="(join\.js\?v=[0-9a-f]{10})"/.exec(html);
+  assert.ok(js, "join.js 带内容哈希");
+  const src = await (await get("/" + js[1])).text();
+  assert.ok(src.includes("parseInvite") && src.includes("hghubx://connect"));
+  const { parseInvite } = await import("data:text/javascript," + encodeURIComponent(src.replace(/^import .*$/m, "const qrSvg = () => '';").replace(/^const inv[\s\S]*$/m, "")));
+  assert.deepEqual(parseInvite("#s=" + encodeURIComponent("http://192.168.1.10:17680/") + "&c=abcd-efgh-2345"), { server: "http://192.168.1.10:17680", code: "ABCDEFGH2345" });
+  assert.equal(parseInvite("#s=javascript%3Aalert(1)&c=ABCDEFGH2345"), null, "只认 http/https 地址");
+  assert.equal(parseInvite("#s=https%3A%2F%2Fa.b&c=123"), null, "连接码必须 12 位");
+});

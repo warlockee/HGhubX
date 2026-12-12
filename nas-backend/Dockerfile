@@ -5,7 +5,7 @@ RUN apk add --no-cache ffmpeg tini
 WORKDIR /app
 # /data 归 node 用户（uid 1000）：命名卷首次创建时继承这里的属主，容器里不用 root 也能写
 RUN mkdir -p /data && chown node:node /data
-COPY server.mjs subtitles.mjs codes.mjs codes-lib.mjs translate-llm.mjs translate.py ./
+COPY server.mjs qr.mjs subtitles.mjs codes.mjs codes-lib.mjs translate-llm.mjs translate.py ./
 # /media：影片（只读，由 compose 直接挂载 NAS 的 SMB 共享）；/data：缓存、设备连接码清单、会话签名密钥（只需要持久化这一个目录）
 ENV MEDIA_DIR=/media DATA_DIR=/data PORT=8080 NODE_ENV=production
 VOLUME /data

@@ -15,6 +15,8 @@ import 'desktop/smoke.dart';
 import 'desktop/theme.dart';
 import 'feed.dart';
 import 'home.dart';
+import 'invite.dart';
+import 'links.dart';
 import 'native.dart';
 import 'profile.dart';
 import 'search.dart';
@@ -34,6 +36,7 @@ Future<void> main() async {
   Api.onAuthLost = () => Store.i.signOut(notice: '这台设备的连接码已失效，请重新输入');
   if (!isDesktop) Native.orientation('portrait');
   runApp(const App());
+  Links.init();
 }
 
 class App extends StatelessWidget {
@@ -88,17 +91,39 @@ class _LoginPageState extends State<LoginPage> {
   final ctl = TextEditingController();
   String? err;
   bool busy = false;
+  /// 要连的服务器：上次连的；邀请链接里带了就换成链接里的；商店版第一次打开是空的，要用户填
+  String server = Store.i.server;
 
   @override
   void initState() {
     super.initState();
     err = Store.i.gateNotice;
+    Store.i.addListener(_takeInvite);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeInvite());
   }
 
-  /// 连接码 12 位，显示成 XXXX-XXXX-XXXX；粘贴的二维码链接（hghubx://connect?c=…）也认
-  static String normalize(String s) {
-    final m = RegExp(r'[?&]c=([A-Za-z0-9-]+)').firstMatch(s);
-    return (m?.group(1) ?? s).toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  @override
+  void dispose() {
+    Store.i.removeListener(_takeInvite);
+    ctl.dispose();
+    super.dispose();
+  }
+
+  /// 从外面（点了邀请链接）送进来的邀请：填好直接连
+  void _takeInvite() {
+    final inv = Store.i.pendingInvite;
+    if (inv == null || !mounted) return;
+    Store.i.pendingInvite = null;
+    _apply(inv);
+    submit();
+  }
+
+  void _apply(Invite inv) {
+    setState(() {
+      if (inv.server != null) server = inv.server!;
+      ctl.text = inv.formatted;
+      err = null;
+    });
   }
 
   static String _fmt(String raw) {
@@ -111,8 +136,12 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> submit() async {
-    final code = normalize(ctl.text);
+    final code = Invite.normCode(ctl.text);
     if (busy) return;
+    if (server.isEmpty) {
+      setState(() => err = '先填写服务器地址（点上面的「更改」）');
+      return;
+    }
     if (code.length != 12) {
       setState(() => err = '连接码是 12 位字母和数字');
       return;
@@ -121,7 +150,7 @@ class _LoginPageState extends State<LoginPage> {
       busy = true;
       err = null;
     });
-    final a = Api(defaultServer);
+    final a = Api(server);
     try {
       await a.login(_fmt(code));
       Map user = const {};
@@ -138,10 +167,47 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> paste() async {
     final d = await Clipboard.getData('text/plain');
-    final raw = normalize(d?.text ?? '');
-    if (raw.isEmpty) return;
-    ctl.text = _fmt(raw);
-    if (raw.length == 12) submit();
+    final inv = Invite.parse(d?.text);
+    if (inv == null) {
+      toast('剪贴板里没有邀请链接或连接码');
+      return;
+    }
+    _apply(inv);
+    submit();
+  }
+
+  Future<void> _editServer() async {
+    final c = TextEditingController(text: server);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('服务器地址'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          decoration: const InputDecoration(hintText: '例如 http://192.168.1.10:17680', helperText: '自己架的服务器：地址在服务器的设置页上'),
+          onSubmitted: (t) => Navigator.pop(ctx, t),
+        ),
+        actions: [
+          if (builtinServer.isNotEmpty && server != builtinServer)
+            TextButton(onPressed: () => Navigator.pop(ctx, builtinServer), child: const Text('恢复默认')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('好')),
+        ],
+      ),
+    );
+    if (v == null) return;
+    final n = Invite.normServer(v);
+    if (n == null) {
+      toast('地址不对：要以 http:// 或 https:// 开头');
+      return;
+    }
+    setState(() {
+      server = n;
+      err = null;
+    });
   }
 
   @override
@@ -157,8 +223,18 @@ class _LoginPageState extends State<LoginPage> {
               children: [
                 const Text('HGhubX', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                Text('输入这台设备的连接码。连接码由管理员在「我的 → 设备管理」里生成。', style: TextStyle(color: Theme.of(context).hintColor, height: 1.5)),
-                const SizedBox(height: 24),
+                Text('点管理员发来的邀请链接会自动连上；也可以粘贴邀请链接，或手动输入连接码。', style: TextStyle(color: Theme.of(context).hintColor, height: 1.5)),
+                const SizedBox(height: 16),
+                Row(children: [
+                  Icon(Icons.dns_outlined, size: 18, color: Theme.of(context).hintColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(server.isEmpty ? '还没有填写服务器' : serverLabel(server),
+                        key: const Key('server'), overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                  TextButton(onPressed: busy ? null : _editServer, child: const Text('更改')),
+                ]),
+                const SizedBox(height: 8),
                 TextField(
                   key: const Key('code'),
                   controller: ctl,
@@ -170,7 +246,10 @@ class _LoginPageState extends State<LoginPage> {
                   style: const TextStyle(fontSize: 20, letterSpacing: 1.5),
                   inputFormatters: [
                     TextInputFormatter.withFunction((o, n) {
-                      final t = _fmt(normalize(n.text));
+                      // 直接把整条邀请链接粘进输入框：取出服务器地址和码
+                      final inv = n.text.contains('://') ? Invite.parse(n.text) : null;
+                      if (inv?.server != null) scheduleMicrotask(() => mounted ? setState(() => server = inv!.server!) : null);
+                      final t = _fmt(inv?.code ?? Invite.normCode(n.text));
                       return TextEditingValue(
                         text: t,
                         selection: TextSelection.collapsed(offset: t.length),
@@ -187,7 +266,7 @@ class _LoginPageState extends State<LoginPage> {
                     hintText: 'XXXX-XXXX-XXXX',
                     errorText: err,
                     errorMaxLines: 3,
-                    suffixIcon: IconButton(onPressed: paste, icon: const Icon(Icons.content_paste_rounded), tooltip: '粘贴'),
+                    suffixIcon: IconButton(onPressed: paste, icon: const Icon(Icons.content_paste_rounded), tooltip: '粘贴邀请链接'),
                   ),
                 ),
                 const SizedBox(height: 16),

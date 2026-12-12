@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>连接片库 · HGhubX</title>
+<style>
+body{margin:0;background:#0f1115;color:#e8eaed;font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px 40px}
+main{max-width:520px;margin:0 auto}
+h1{font-size:26px;margin:24px 0 8px}
+p{color:#9aa0a6;margin:10px 0}
+b{color:#e8eaed}
+.btn{display:block;text-align:center;background:#1a73e8;color:#fff;text-decoration:none;font-weight:700;padding:15px;border-radius:14px;margin-top:20px;border:0;font-size:16px;width:100%;cursor:pointer}
+.btn.alt{background:#2a2f37}
+.card{background:#171a20;border-radius:14px;padding:16px;margin-top:20px}
+.kv{display:flex;justify-content:space-between;gap:12px;margin:6px 0;word-break:break-all}
+.kv span{color:#9aa0a6;flex:none}
+code{font-size:18px;letter-spacing:1px;color:#e8eaed}
+.qr{width:220px;height:220px;margin:12px auto 0}
+.qr svg{width:100%;height:100%;border-radius:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div id="bad" hidden>
+  <h1>邀请链接不完整</h1>
+  <p>请把管理员发来的链接完整复制过来再打开，或者直接让管理员重新生成一个。</p>
+  <a class="btn alt" href="/">去下载页</a>
+</div>
+<div id="ok" hidden>
+  <h1>连接到片库</h1>
+  <p>有人邀请你连接到 <b id="host"></b>。</p>
+  <div id="phone" hidden>
+    <a class="btn" id="open">在 App 里打开</a>
+    <p>还没装 App？<a href="/" style="color:#8ab4f8">先去下载页安装</a>，装好后回到这一页再点上面的按钮。</p>
+  </div>
+  <div id="desk" hidden>
+    <div class="card">
+      <p style="margin-top:0"><b>手机上用：</b>用手机相机扫这个码。</p>
+      <div class="qr" id="qr"></div>
+    </div>
+    <div class="card">
+      <p style="margin-top:0"><b>电脑上用：</b>打开 App，在首屏点「粘贴邀请链接」。</p>
+      <button class="btn" id="copy" type="button">复制邀请链接</button>
+    </div>
+  </div>
+  <div class="card">
+    <p style="margin-top:0">也可以在 App 首屏手动填写：</p>
+    <div class="kv"><span>服务器</span><b id="server"></b></div>
+    <div class="kv"><span>连接码</span><code id="code"></code></div>
+  </div>
+  <p style="font-size:13px">这个链接相当于钥匙，别转发给不认识的人。链接里的信息只在你的浏览器里读取，不会发到本站。</p>
+</div>
+</main>
+<script type="module" src="join.js"></script>
+</body>
+</html>
