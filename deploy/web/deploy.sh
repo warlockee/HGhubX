@@ -6,7 +6,7 @@ HOST="${1:-alien-hub}"
 DIR=/data/hazel-web
 cd "$(dirname "$0")"
 ssh "$HOST" "mkdir -p $DIR/site/ios $DIR/releases"
-scp -q compose.yml nginx.conf hg-security.inc "$HOST:$DIR/"
+scp -q compose.yml nginx.conf security.inc "$HOST:$DIR/"
 # index.html 里的 app.js 带上内容哈希：浏览器（尤其 iOS Safari）会拿缓存里的旧脚本配新页面
 V=$(cat site/app.js site/qr.js | sha256sum | cut -c1-10)
 J=$(cat site/join.js site/qr.js | sha256sum | cut -c1-10)

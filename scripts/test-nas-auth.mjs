@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-auth-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hazel-auth-"));
 fs.mkdirSync(path.join(dir, "media", "分类"), { recursive: true });
 fs.writeFileSync(path.join(dir, "media", "分类", "a.mp4"), Buffer.alloc(4096, 1));
 const CODES = path.join(dir, "codes.json");

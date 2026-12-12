@@ -4,7 +4,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 IMG="system-images;android-34;google_apis;arm64-v8a"
-cmd="${1:-}"; name="${2:-hg-pixel}"; port="${3:-5554}"
+cmd="${1:-}"; name="${2:-hazel-pixel}"; port="${3:-5554}"
 case "$cmd" in
   create)
     echo no | avdmanager create avd -n "$name" -k "$IMG" -d pixel_6 --force >/dev/null

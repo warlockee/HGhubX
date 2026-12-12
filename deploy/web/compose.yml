@@ -3,13 +3,14 @@
 name: hazel-web
 services:
   web:
+    container_name: hazel-web
     image: nginx:1.27-alpine
     restart: unless-stopped
     ports:
       - "192.168.68.112:17690:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./hg-security.inc:/etc/nginx/hg-security.inc:ro
+      - ./security.inc:/etc/nginx/security.inc:ro
       - ./site:/srv/site:ro
       - ./releases:/srv/releases:ro
     read_only: true

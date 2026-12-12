@@ -15,6 +15,7 @@
 # 设了外网地址就写进 .env 的 HAZEL_PUBLIC_URL（比如 https://media.example.com），命令行生成连接码时会给出邀请链接。
 services:
   hazel:
+    container_name: hazel
     build: ../nas-backend
     image: ${HAZEL_IMAGE:-hazel-server:latest}
     restart: unless-stopped

@@ -87,7 +87,7 @@ ssh alien-hub 'cd /data/hazel/deploy && docker compose exec -T hazel ls -t /data
 ### 安卓
 - 原生部分 `android/app/src/main/kotlin/com/aimesh/player/MainActivity.kt`：安装更新包、ApplicationExitInfo + Java 崩溃堆栈、横竖屏和物理朝向、震动。
 - 只打 arm64（插件自带的其他架构小库会让那些设备装上就闪退，1.4.0 踩过）；`usesCleartextTraffic=true`（局域网服务器是 http）。`release.mjs` 都会检查，还检查包名、应用名（默认 Hazel、中文 榛子）、签名证书 `CN=Hazel`。
-- 测试：`node scripts/android/test-server.mjs --port 18095 --quick --info <文件>` 起合成测试服务器；模拟器 `emulator -avd hgflutter`；`scripts/android/ui.sh` 截图、点按、看日志。邀请链接可以直接 `adb shell am start -d 'hazel://connect?s=http%3A%2F%2F10.0.2.2%3A18095&c=<码>'`。
+- 测试：`node scripts/android/test-server.mjs --port 18095 --quick --info <文件>` 起合成测试服务器；模拟器 `emulator -avd hazel-pixel`；`scripts/android/ui.sh` 截图、点按、看日志。邀请链接可以直接 `adb shell am start -d 'hazel://connect?s=http%3A%2F%2F10.0.2.2%3A18095&c=<码>'`。
 - 拖进度条、长按这类要「先按住再动」的手势，用 `adb shell input motionevent DOWN/MOVE/UP`。
 
 ### 桌面（Windows + macOS）

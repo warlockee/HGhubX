@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-seek-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hazel-seek-"));
 fs.mkdirSync(path.join(dir, "media", "长片"), { recursive: true });
 const src = path.join(dir, "media", "长片", "long.avi");
 // 10 分钟、mpeg4 + mp2（浏览器不能直接播，必须重编码）

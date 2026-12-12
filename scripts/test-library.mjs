@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const tmp = await mkdtemp(path.join(tmpdir(), "hg-lib-"));
+const tmp = await mkdtemp(path.join(tmpdir(), "hazel-lib-"));
 const media = path.join(tmp, "media");
 await mkdir(path.join(media, "A"), { recursive: true });
 await mkdir(path.join(media, "B"), { recursive: true });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 合成测试服务器：生成一批无害的测试视频（带画面标题和计时），起真实的 nas-backend，并创建「普通设备」和「管理员设备」两个连接码。
 // 给安卓 / iOS 模拟器里的盲测用——不碰真实片库。模拟器里用 http://10.0.2.2:<端口> 访问（iOS 模拟器用 http://127.0.0.1:<端口>）。
-//   node scripts/android/test-server.mjs [--port 18080]      Ctrl-C 结束；连接码写进 /tmp/hg-test-server.json
+//   node scripts/android/test-server.mjs [--port 18080]      Ctrl-C 结束；连接码写进 /tmp/hazel-test-server.json
 //   --quick：只生成两部短片（CI 里桌面版冒烟测试用）  --info <路径>：连接码写到别处（Windows 上没有 /tmp）
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]) || 18080;
 const quick = process.argv.includes("--quick");
-const infoPath = process.argv.includes("--info") ? process.argv[process.argv.indexOf("--info") + 1] : "/tmp/hg-test-server.json";
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-testlib-"));
+const infoPath = process.argv.includes("--info") ? process.argv[process.argv.indexOf("--info") + 1] : "/tmp/hazel-test-server.json";
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hazel-testlib-"));
 const media = path.join(dir, "media"), data = path.join(dir, "data");
 
 // [分类, 标题, 秒数, 背景色, 容器]

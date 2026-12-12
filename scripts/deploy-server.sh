@@ -11,7 +11,7 @@ HOST="${HAZEL_HOST:-alien-hub}"; REMOTE=/data/hazel; HEALTH="http://192.168.68.1
 
 if [ "${1:-}" != "--skip-tests" ]; then
   for t in nas-auth nas-bootstrap nas-seek; do
-    echo "· 测试 $t"; node "scripts/test-$t.mjs" > /tmp/hg-deploy-test.log 2>&1 || { tail -20 /tmp/hg-deploy-test.log; echo "✗ $t 没通过，取消部署"; exit 1; }
+    echo "· 测试 $t"; node "scripts/test-$t.mjs" > /tmp/hazel-deploy-test.log 2>&1 || { tail -20 /tmp/hazel-deploy-test.log; echo "✗ $t 没通过，取消部署"; exit 1; }
   done
   node --check nas-backend/server.mjs
 fi

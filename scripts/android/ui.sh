@@ -1,6 +1,6 @@
 #!/bin/bash
 # 像用户一样操作模拟器里的应用（给测试员 / 自动化用）。序列号用环境变量 SERIAL（默认 emulator-5554）。
-#   ui.sh shot [文件]            截图（默认 /tmp/hg-<序列号>.png），打印路径；屏幕 720x1560
+#   ui.sh shot [文件]            截图（默认 /tmp/hazel-<序列号>.png），打印路径；屏幕 720x1560
 #   ui.sh tap X Y                点坐标
 #   ui.sh tap-text "文字"        点界面上含这段文字的元素（按 text / content-desc 模糊匹配）
 #   ui.sh swipe X1 Y1 X2 Y2 [毫秒]   滑动（拖动、翻页）
@@ -17,7 +17,7 @@ S="${SERIAL:-emulator-5554}"; PKG="${HG_PKG:-com.aimesh.player}"
 A() { adb -s "$S" "$@"; }
 cmd="${1:-}"; shift || true
 case "$cmd" in
-  shot) out="${1:-/tmp/hg-$S.png}"; A exec-out screencap -p > "$out"; echo "$out" ;;
+  shot) out="${1:-/tmp/hazel-$S.png}"; A exec-out screencap -p > "$out"; echo "$out" ;;
   tap) A shell input tap "$1" "$2" ;;
   swipe) A shell input swipe "$1" "$2" "$3" "$4" "${5:-300}" ;;
   text) A shell input text "$(printf '%s' "$1" | sed 's/ /%s/g')" ;;
