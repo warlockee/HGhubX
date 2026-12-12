@@ -1,13 +1,13 @@
 #!/bin/sh
 # 安装字幕生成所需的本地组件（语音识别 + 翻译），全部在本机运行，不会把音频或台词发到外部服务。
 #   用法：  ./setup-subtitles.sh [模型目录]
-#   默认模型目录与应用托管的后端一致：~/Library/Application Support/com.hghubx.app/nas-cache/models
+#   默认模型目录：服务器缓存目录下的 models（server.mjs 默认的 cache/models）
 # 组件：
 #   whisper.cpp（brew，Metal 加速）+ ggml-large-v3-q5_0（≈1.1GB，识别日语 / 西班牙语等 99 种语言；比 turbo 在日语上准得多）
 #   llama.cpp（brew）+ Sakura-7B（日译中专用，≈4.2GB，CC-BY-NC-SA 仅限非商用）+ Qwen2.5-7B-Instruct（其它语言，≈4.7GB）：首选翻译；SKIP_LLM=1 可跳过，会回退到 NLLB
 #   Python venv：ctranslate2 + sentencepiece + huggingface_hub，翻译模型 NLLB-200 distilled 1.3B（int8，≈1.4GB）
 set -eu
-MODELS="${1:-$HOME/Library/Application Support/com.hghubx.app/nas-cache/models}"
+MODELS="${1:-$(cd "$(dirname "$0")" && pwd)/cache/models}"
 WHISPER_MODEL="${WHISPER_MODEL:-ggml-large-v3-q5_0.bin}"
 NLLB_REPO="${NLLB_REPO:-JustFrederik/nllb-200-distilled-1.3B-ct2-int8}"
 PY="${PYTHON:-python3}"

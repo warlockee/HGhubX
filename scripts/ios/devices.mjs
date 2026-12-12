@@ -19,9 +19,9 @@ function ssh(h, cmd) {
   if (r.status !== 0) die(`${h}: ${(r.stderr || r.stdout).trim().split("\n").slice(-5).join("\n")}`);
   return r.stdout;
 }
-const asc = (args) => ssh(mac, `export PATH=/opt/homebrew/bin:$PATH; cd ~/hghubx-build && node scripts/ios/asc.mjs ${args}`);
+const asc = (args) => ssh(mac, `export PATH=/opt/homebrew/bin:$PATH; cd ~/hazel-build && node scripts/ios/asc.mjs ${args}`);
 
-const waiting = JSON.parse(ssh(server, "cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data/ios-devices.json 2>/dev/null || echo '[]'") || "[]");
+const waiting = JSON.parse(ssh(server, "cd /data/hazel/deploy && docker compose exec -T hazel cat /data/ios-devices.json 2>/dev/null || echo '[]'") || "[]");
 const apple = new Map(asc("devices").split("\n").filter(Boolean).map((l) => { const [udid, status, cls, ...n] = l.split("\t"); return [udid.toUpperCase(), { status, cls, name: n.join(" ") }]; }));
 const pending = waiting.filter((d) => !apple.has(d.udid.toUpperCase()));
 

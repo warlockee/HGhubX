@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 
-/** versionCode 规则（与 scripts/set-version.mjs、Tauri 内部一致）：major*1_000_000 + minor*1_000 + patch */
+/** versionCode 规则：major*1_000_000 + minor*1_000 + patch */
 export function versionCodeOf(version) {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version).trim());
   if (!m) throw new Error(`版本号格式不对：${version}（要 1.2.3）`);

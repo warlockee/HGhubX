@@ -12,7 +12,7 @@ const DATA = path.join(dir, "data");
 const run = async () => {
   const PORT = 19000 + Math.floor(Math.random() * 900);
   const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), MEDIA_DIR: path.join(dir, "media") };
-  for (const k of ["HGHUBX_TOKEN", "HGHUBX_CODES", "HAZEL_TOKEN", "HAZEL_CODES", "HAZEL_PUBLIC_URL", "HGHUBX_PUBLIC_URL"]) delete env[k];
+  for (const k of ["HAZEL_TOKEN", "HAZEL_CODES", "HAZEL_PUBLIC_URL"]) delete env[k];
   const srv = spawn("node", ["nas-backend/server.mjs"], { env, stdio: ["ignore", "pipe", "pipe"] });
   let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
   const B = `http://127.0.0.1:${PORT}`;

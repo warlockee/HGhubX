@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { sha256File } from "../android/release-lib.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const REL = "/data/hghubx-web/releases";
+const REL = "/data/hazel-web/releases";
 const PUBLIC_URL = "https://get.infer.ing";
 const BUNDLE_ID = "com.aimesh.player"; // 不带产品名：以后要改名（见 docs/HANDOFF.md 第 6 节）
 const argv = process.argv.slice(2);
@@ -40,8 +40,8 @@ const sha = run("git", ["rev-parse", "origin/main"]).stdout.trim();
 
 const prep = [
   "set -e", "export PATH=/opt/homebrew/bin:$PATH",
-  "[ -d ~/hghubx-build/.git ] || git clone -q https://github.com/warlockee/HGhubX.git ~/hghubx-build",
-  "cd ~/hghubx-build", "git fetch -q origin", `git checkout -q --force --detach ${sha}`,
+  "[ -d ~/hazel-build/.git ] || git clone -q https://github.com/warlockee/Hazel.git ~/hazel-build",
+  "cd ~/hazel-build", "git fetch -q origin", `git checkout -q --force --detach ${sha}`,
 ];
 let signed = !argv.includes("--unsigned");
 if (signed) {
@@ -54,10 +54,10 @@ if (signed) {
 }
 const name = signed ? `Hazel-${version}-ios.ipa` : `Hazel-${version}-ios-unsigned.ipa`;
 log(`在 ${mac} 上构建 ${version}（${sha.slice(0, 7)}，${signed ? "签名" : "未签名"}）`);
-ssh(mac, [...prep, `scripts/ios/build-ipa.sh ${version} ~/hghubx-out/${version}${signed ? " ~/.appstoreconnect/hazel-adhoc.mobileprovision" : ""}`].join("; "));
-const dl = mkdtempSync(join(tmpdir(), "hghubx-ios-"));
+ssh(mac, [...prep, `scripts/ios/build-ipa.sh ${version} ~/hazel-out/${version}${signed ? " ~/.appstoreconnect/hazel-adhoc.mobileprovision" : ""}`].join("; "));
+const dl = mkdtempSync(join(tmpdir(), "hazel-ios-"));
 const ipa = join(dl, name);
-run("scp", ["-q", `${mac}:hghubx-out/${version}/${name}`, ipa]);
+run("scp", ["-q", `${mac}:hazel-out/${version}/${name}`, ipa]);
 
 // 校验：是 zip，里面有 Payload/Runner.app，bundle id 和版本号对；签名的要带描述文件
 const b = Buffer.alloc(4); const fd = openSync(ipa, "r"); readSync(fd, b, 0, 4, 0); closeSync(fd);
@@ -122,7 +122,7 @@ const up = (local, remoteName, hash) => {
 up(ipa, name, sha256);
 if (signed) up(join(dl, manifestName), manifestName);
 // 旧版本的 iOS 包各留最近 2 个
-ssh(host, `cd ${REL} && for p in 'HGhubX-*-ios-unsigned.ipa' 'HGhubX-*-ios.ipa' 'HGhubX-*-ios.plist' 'Hazel-*-ios-unsigned.ipa' 'Hazel-*-ios.ipa' 'Hazel-*-ios.plist'; do ls -1 $p 2>/dev/null | sort -V | head -n -2 | xargs -r rm -f; done`);
+ssh(host, `cd ${REL} && for p in 'Hazel-*-ios-unsigned.ipa' 'Hazel-*-ios.ipa' 'Hazel-*-ios.plist'; do ls -1 $p 2>/dev/null | sort -V | head -n -2 | xargs -r rm -f; done`);
 up(mf, "latest.json");
 for (const f of [name, ...(signed ? [manifestName] : [])]) {
   const r = await fetch(`${PUBLIC_URL}/releases/${f}`, { method: "HEAD" });

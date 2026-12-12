@@ -5,24 +5,16 @@
     node server.mjs /path/to/media --port 8080 [--cache ./cache] [--cache-max-gb 20]
 
 ## 部署成服务（Docker，推荐）
-Docker + NAS 的挂载地址，就这些：
+Docker + 放影片的文件夹，就这些（`deploy/compose.yml` 开头有完整说明）：
 
-    cd deploy && cp .env.example .env     # 填 NAS_HOST / NAS_PATH / NAS_USER / NAS_PASS（老 NAS 加 NAS_VERS=2.0）
+    cd deploy && echo "MEDIA_DIR=/你的/影片目录" > .env
     docker compose up -d --build
-    docker compose logs hghubx            # 里面有第一个管理员设备的连接码
 
-- NAS 的 SMB 共享由 Docker 直接挂载，宿主机不用配 fstab（装 `cifs-utils` 即可）。缓存、设备连接码清单、会话签名密钥都在 `data` 卷里，会话签名密钥自动生成。
-- 客户端首屏输入连接码就能连上；之后在 App「设置 → 设备管理」里给其它设备创建设备号，或撤销丢失的设备。命令行兜底：`docker compose exec hghubx node codes.mjs add "设备名" [--admin] | list | revoke | set-admin`。
-- 外网访问：在 Cloudflare Zero Trust 建 Tunnel（Public Hostname → `http://hghubx:8080`），把 token 写进 `.env` 的 `TUNNEL_TOKEN`，`docker compose --profile tunnel up -d`，不用开路由器端口。
-- 没设 `DATA_DIR`（直接 `node server.mjs`）时仍是原来的「内网信任」模式，不做鉴权。
-
-## 随应用启动（桌面端本机用）
-HGhubX 桌面端内置了对这个后端的托管：「设置 → 本机 NAS 服务」（或首屏的「把本机媒体目录作为片源」）里填好媒体目录并启用后，
-应用每次启动都会自动拉起后端、把接入地址指向 `http://127.0.0.1:17680/`，应用退出（包括崩溃）时后端一并退出。
-- 启动期间显示启动页：检查环境 → 启动服务 → 扫描媒体库 → 就绪；失败时给出原因（未装 Node / ffmpeg、目录未挂载、端口被占用等）并可重试或改用手动地址。
-- 需要本机已装 Node.js ≥ 18 和 ffmpeg（`brew install node ffmpeg`）；后端脚本随应用打包，缓存放在应用数据目录的 `nas-cache`。
-- 服务意外退出会自动重启（最多 3 次）；状态变化都会写进 `debug.log`（`[nas] …`）。
-- 想单独运行（如放在真正的 NAS 上）则按下面的命令行方式使用。
+- 用浏览器打开 `http://<这台机器的局域网 IP>:17680/setup`，用手机相机扫页面上的二维码，装好 App 就连上了（第一台设备是管理员，扫完这个页面就关闭）。命令行兜底：`docker compose logs hazel` 里有管理员连接码。
+- 之后在 App「我的 → 设备管理」里邀请其它设备（二维码或邀请链接），或撤销丢失的设备。命令行：`docker compose exec hazel node codes.mjs add "设备名" [--admin] | list | revoke | set-admin`。
+- 影片在 NAS 的 SMB 共享里：按 `compose.yml` 里的注释把 `media` 卷换成 cifs 挂载（宿主机装 `cifs-utils`）。缓存、设备清单、会话签名密钥都在 `data` 卷里，签名密钥自动生成。
+- 外网访问：在 Cloudflare Zero Trust 建 Tunnel（Public Hostname → `http://hazel:8080`），把 token 写进 `.env` 的 `TUNNEL_TOKEN`，`docker compose --profile tunnel up -d`，不用开路由器端口。
+- 没设 `DATA_DIR`（直接 `node server.mjs`）时是「内网信任」模式，不做鉴权，只适合自己本机测试。
 
 ## 自动分类
 - 每个视频文件是一个条目，标题取文件名。
@@ -32,7 +24,7 @@ HGhubX 桌面端内置了对这个后端的托管：「设置 → 本机 NAS 服
 - 以 `.` 开头的文件（如 AFP 留下的 `._xxx`）会被忽略。
 
 ## 客户端设置
-「设置 → 接入地址」填 `http://<NAS-IP>:8080`。严格安全模式下，接入地址所在的内网主机会被自动放行。
+登录页的服务器一栏点「更改」，填 `http://<服务器的局域网 IP>:17680`；或者直接点管理员发的邀请链接。
 
 ## 播放与性能
 两条播放路径，后端按文件自动选择：
@@ -50,7 +42,7 @@ HGhubX 桌面端内置了对这个后端的托管：「设置 → 本机 NAS 服
 流程：ffmpeg 抽音频 → whisper.cpp 识别（`large-v3`，Metal 加速，带静音检测，识别 99 种语言）→ 按句拆分、过滤“幻听” → 本地大模型（Qwen2.5-7B）翻译成中文（没装则回退 NLLB）→ 缓存到 `cache/subs/`。
 在 M2 上，一部 69 分钟的影片约 2 分钟完成；生成期间可以继续观看，完成后自动显示，并提示“字幕已生成”。
 
-- **安装组件**（一次性，约 3GB）：`./setup-subtitles.sh`。装 whisper.cpp（brew）、识别模型 `large-v3-turbo`、静音检测模型、Python 环境与翻译模型 NLLB-200 1.3B，默认放在 `~/Library/Application Support/com.hghubx.app/nas-cache/models`（与应用托管的后端一致）。没装时 CC 按钮里会提示。
+- **安装组件**（一次性，约 3GB）：`./setup-subtitles.sh`。装 whisper.cpp（brew）、识别模型 `large-v3-turbo`、静音检测模型、Python 环境与翻译模型 NLLB-200 1.3B，默认放在服务器缓存目录下的 `cache/models`。没装时 CC 按钮里会提示。
 - **显示模式**：关闭 / 中文 / 原文 / 双语；`V` 循环切换，`[` `]` 调整字幕快慢（每次 0.5 秒）。
 - **语言**：自动识别在开头是音乐或没人说话时可能判错，已知语言时建议直接选。非英语片里孤零零的 “Thank you” 等常见幻听会被过滤。
 - 未安装翻译组件或语言暂不支持翻译时，只生成原文字幕。

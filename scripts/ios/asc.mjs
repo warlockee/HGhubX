@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * App Store Connect API 的小工具，在 Mac（mbp）上跑；密钥只在那台机器上：
- *   ~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8，Key ID / Issuer ID 在 ~/.appstoreconnect/hghubx.json（{keyId, issuerId}）
+ *   ~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8，Key ID / Issuer ID 在 ~/.appstoreconnect/hazel.json（{keyId, issuerId}）
  *
  *   asc.mjs get <路径>                                   GET，打印 JSON（比如 /v1/certificates）
  *   asc.mjs cert <DISTRIBUTION|DEVELOPER_ID_APPLICATION>  新建证书：本机生成私钥和 CSR → 提交 → 私钥和证书导入签名钥匙串
@@ -11,7 +11,7 @@
  *   asc.mjs devices                                       列出已登记的设备
  *   asc.mjs adhoc <com.x.y> <输出.mobileprovision>        用全部已登记设备 + DISTRIBUTION 证书生成 Ad Hoc 描述文件（旧的同名的先删）
  *
- * 签名钥匙串：~/Library/Keychains/hghubx-signing.keychain-db，密码在 ~/.appstoreconnect/hghubx-keychain.pass（600）。
+ * 签名钥匙串：~/Library/Keychains/hazel-signing.keychain-db，密码在 ~/.appstoreconnect/hazel-keychain.pass（600）。
  * 不打印私钥和密码。
  */
 import { execFileSync } from "node:child_process";
@@ -21,10 +21,10 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const dir = join(homedir(), ".appstoreconnect");
-const cfg = JSON.parse(readFileSync(join(dir, "hghubx.json"), "utf8"));
+const cfg = JSON.parse(readFileSync(join(dir, "hazel.json"), "utf8"));
 const key = readFileSync(join(dir, "private_keys", `AuthKey_${cfg.keyId}.p8`), "utf8");
-const KC = join(homedir(), "Library/Keychains/hghubx-signing.keychain-db");
-const KC_PASS_FILE = join(dir, "hghubx-keychain.pass");
+const KC = join(homedir(), "Library/Keychains/hazel-signing.keychain-db");
+const KC_PASS_FILE = join(dir, "hazel-keychain.pass");
 
 const b64u = (b) => Buffer.from(b).toString("base64url");
 function jwt() {
@@ -68,7 +68,7 @@ if (cmd === "get") {
   const t = mkdtempSync(join(tmpdir(), "asc-"));
   try {
     sh("openssl", ["genrsa", "-out", join(t, "k.pem"), "2048"]);
-    sh("openssl", ["req", "-new", "-key", join(t, "k.pem"), "-out", join(t, "c.csr"), "-subj", "/CN=HGhubX signing/O=HGhubX"]);
+    sh("openssl", ["req", "-new", "-key", join(t, "k.pem"), "-out", join(t, "c.csr"), "-subj", "/CN=Hazel signing/O=Hazel"]);
     const csr = readFileSync(join(t, "c.csr"), "utf8");
     const r = await api("POST", "/v1/certificates", { data: { type: "certificates", attributes: { certificateType: type, csrContent: csr } } });
     const der = Buffer.from(r.data.attributes.certificateContent, "base64");

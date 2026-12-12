@@ -50,7 +50,7 @@ fs.writeFileSync(path.join(media, "旅行", "海边日落.zh.srt"), srt([["00:00
 fs.writeFileSync(path.join(media, "旅行", "海边日落.en.srt"), srt([["00:00:01,000", "00:00:04,000", "Hello, welcome to the beach"], ["00:00:05,000", "00:00:09,000", "The sun is slowly setting"]]));
 
 const env = { ...process.env, DATA_DIR: data, MEDIA_DIR: media, PORT: String(port) };
-delete env.HGHUBX_TOKEN; delete env.HGHUBX_CODES;
+delete env.HAZEL_TOKEN; delete env.HAZEL_CODES;
 const srv = spawn("node", [path.join(root, "nas-backend/server.mjs")], { env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
 const stop = () => { srv.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); process.exit(0); };
@@ -58,7 +58,7 @@ process.on("SIGINT", stop); process.on("SIGTERM", stop);
 for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
 const admin = /连接码：([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(log)?.[1];
 if (!admin) { console.error("没有拿到管理员连接码：\n" + log); stop(); }
-const codesCli = (...a) => execFileSync("node", [path.join(root, "nas-backend/codes.mjs"), ...a], { env: { ...env, HGHUBX_CODES: path.join(data, "codes.json") }, encoding: "utf8" });
+const codesCli = (...a) => execFileSync("node", [path.join(root, "nas-backend/codes.mjs"), ...a], { env: { ...env, HAZEL_CODES: path.join(data, "codes.json") }, encoding: "utf8" });
 const user = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(codesCli("add", "普通测试设备"))[1];
 const info = { port, server: `http://10.0.2.2:${port}`, adminCode: admin, userCode: user, films: [...FILMS.map((f) => f[1]), ...(quick ? [] : ["长纪录片"])], dir };
 fs.writeFileSync(infoPath, JSON.stringify(info, null, 2));

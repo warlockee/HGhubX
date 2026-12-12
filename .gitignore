@@ -1,13 +1,9 @@
 # 依赖
 node_modules/
-.pnpm-store/
 
 # 构建产物
 dist/
-dist-ssr/
 test-results/
-src-tauri/target/
-src-tauri/gen/
 *.local
 
 # 编辑器 / 系统

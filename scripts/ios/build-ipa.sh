@@ -23,8 +23,8 @@ trap 'rm -rf "$T"' EXIT
 mkdir "$T/Payload" && ditto "$APP" "$T/Payload/Runner.app"
 NAME="Hazel-$V-ios-unsigned.ipa"
 if [ -n "$PROFILE" ]; then
-  KC="$HOME/Library/Keychains/hghubx-signing.keychain-db"
-  security unlock-keychain -p "$(cat "$HOME/.appstoreconnect/hghubx-keychain.pass")" "$KC"
+  KC="$HOME/Library/Keychains/hazel-signing.keychain-db"
+  security unlock-keychain -p "$(cat "$HOME/.appstoreconnect/hazel-keychain.pass")" "$KC"
   security cms -D -i "$PROFILE" > "$T/profile.plist"
   /usr/libexec/PlistBuddy -x -c "Print :Entitlements" "$T/profile.plist" > "$T/ent.plist"
   APPID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:application-identifier" "$T/profile.plist")

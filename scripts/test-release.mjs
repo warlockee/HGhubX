@@ -25,13 +25,13 @@ test("latest.json 结构：android 指向 Hazel-x.y.z.apk，保留别的键", ()
   assert.equal(m2.android.version, "1.6.1");
 });
 test("aapt badging 解析", () => {
-  const t = "package: name='com.hghubx.app' versionCode='1003000' versionName='1.3.0' platformBuildVersionName='16'\nsdkVersion:'24'\ntargetSdkVersion:'36'\nnative-code: 'arm64-v8a'\n";
-  assert.deepEqual(parseBadging(t), { name: "com.hghubx.app", versionCode: 1003000, versionName: "1.3.0", minSdk: 24, targetSdk: 36, debuggable: false, abis: ["arm64-v8a"] });
+  const t = "package: name='com.aimesh.player' versionCode='1003000' versionName='1.3.0' platformBuildVersionName='16'\nsdkVersion:'24'\ntargetSdkVersion:'36'\nnative-code: 'arm64-v8a'\n";
+  assert.deepEqual(parseBadging(t), { name: "com.aimesh.player", versionCode: 1003000, versionName: "1.3.0", minSdk: 24, targetSdk: 36, debuggable: false, abis: ["arm64-v8a"] });
   assert.equal(parseBadging(t + "application-debuggable\n").debuggable, true);
   assert.throws(() => parseBadging("nothing"));
 });
 test("只保留最近 5 个版本，当前版本永远保留，别的文件不动", () => {
-  const files = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.10.0"].map((v) => `Hazel-${v}.apk`).concat(["latest.json", ".upload-x", "HGhubX-1.4.2.apk"]);
+  const files = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.10.0"].map((v) => `Hazel-${v}.apk`).concat(["latest.json", ".upload-x"]);
   assert.deepEqual(pruneList(files, "1.10.0", 5).sort(), ["Hazel-1.0.0.apk", "Hazel-1.1.0.apk"]);
   assert.ok(!pruneList(files, "1.0.0", 5).includes("Hazel-1.0.0.apk"));
 });

@@ -9,9 +9,9 @@
 # 所以每次都会走一遍硬件渲染（CI 的虚拟机没有显卡，测不到这条路），崩了或退回软件渲染都算失败。
 # 测试时屏幕上会弹出一个榛子窗口，大约半分钟后自动关掉。
 #
-# 签名：签名钥匙串（~/Library/Keychains/hghubx-signing.keychain-db）里有「Developer ID Application」证书时，
+# 签名：签名钥匙串（~/Library/Keychains/hazel-signing.keychain-db）里有「Developer ID Application」证书时，
 # 用它签名（hardened runtime）并交苹果公证、把公证票据钉进 app 和 dmg：用户第一次打开不会被拦。
-# 公证用 App Store Connect API key（~/.appstoreconnect/hghubx.json + private_keys/）。没有证书就退回临时签名（ad-hoc）。
+# 公证用 App Store Connect API key（~/.appstoreconnect/hazel.json + private_keys/）。没有证书就退回临时签名（ad-hoc）。
 # 冒烟测试的副本也用同样的证书和选项重签，hardened runtime 下能不能放视频也一起测到。
 set -euo pipefail
 V="${1:?用法：build-mac.sh <版本号> [输出目录]}"
@@ -34,10 +34,10 @@ APP=build/macos/Build/Products/Release/Hazel.app
 lipo -info "$APP/Contents/MacOS/Hazel"
 /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist" | grep -qx com.aimesh.player || { echo "bundle id 不是 com.aimesh.player"; exit 1; }
 /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
-KC="$HOME/Library/Keychains/hghubx-signing.keychain-db"
+KC="$HOME/Library/Keychains/hazel-signing.keychain-db"
 ID=
 if [ -f "$KC" ]; then
-  security unlock-keychain -p "$(cat "$HOME/.appstoreconnect/hghubx-keychain.pass")" "$KC"
+  security unlock-keychain -p "$(cat "$HOME/.appstoreconnect/hazel-keychain.pass")" "$KC"
   ID=$(security find-identity -v -p codesigning "$KC" | grep "Developer ID Application" | head -1 | awk '{print $2}')
 fi
 ENT="$ROOT/flutter_proto/macos/Runner/Release.entitlements"
@@ -51,7 +51,7 @@ sign_app() {
   codesign "${o[@]}" --entitlements "$ENT" "$app"
 }
 notarize() {  # 交公证并等结果（一般 1~5 分钟）
-  local k; k=$(python3 -c 'import json,os;c=json.load(open(os.path.expanduser("~/.appstoreconnect/hghubx.json")));print(c["keyId"],c["issuerId"])')
+  local k; k=$(python3 -c 'import json,os;c=json.load(open(os.path.expanduser("~/.appstoreconnect/hazel.json")));print(c["keyId"],c["issuerId"])')
   set -- "$1" $k
   xcrun notarytool submit "$1" --key "$HOME/.appstoreconnect/private_keys/AuthKey_$2.p8" --key-id "$2" --issuer "$3" \
     --wait --timeout 30m --output-format json > "$OUT/notary.json"

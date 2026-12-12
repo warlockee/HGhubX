@@ -1,6 +1,6 @@
-# HGhubX 下载站（独立 compose 项目，部署到 alien-hub 的 /data/hghubx-web）。
+# 榛子 Hazel 下载站（独立 compose 项目，部署到 alien-hub 的 /data/hazel-web）。
 # 只监听内网 192.168.68.112:17690，外网由 Cloudflare Tunnel（get.infer.ing）回源到这里。
-name: hghubx-web
+name: hazel-web
 services:
   web:
     image: nginx:1.27-alpine

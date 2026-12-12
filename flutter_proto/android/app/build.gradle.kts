@@ -1,7 +1,7 @@
 import java.util.Properties
 
-// 正式签名：用与现役应用同一套密钥（~/.hghubx，不在仓库里）。没有密钥时退回调试签名。
-val hgKeyDir = File(System.getProperty("user.home"), ".hghubx")
+// 正式签名：用与现役应用同一套密钥（~/.hazel，不在仓库里）。没有密钥时退回调试签名。
+val hgKeyDir = File(System.getProperty("user.home"), ".hazel")
 val hgKeyProps = Properties().apply {
     val f = File(hgKeyDir, "keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }

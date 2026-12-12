@@ -53,7 +53,7 @@ print("" if best is None else f"{best[1]} {best[2]}")' "$1")
   start) A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; echo started ;;
   stop) A shell am force-stop "$PKG"; echo stopped ;;
   reset) A shell pm clear "$PKG" >/dev/null; echo "已清空应用数据" ;;
-  logs) A logcat -d -t "${1:-60}" 2>/dev/null | grep -iE "hghubx|flutter|ExoPlayer|chromium|RustStdoutStderr|AndroidRuntime|FATAL" | tail -"${1:-60}" ;;
+  logs) A logcat -d -t "${1:-60}" 2>/dev/null | grep -iE "aimesh|flutter|ExoPlayer|chromium|RustStdoutStderr|AndroidRuntime|FATAL" | tail -"${1:-60}" ;;
   rotate)
     A shell settings put system accelerometer_rotation 0
     [ "${1:-port}" = land ] && A shell settings put system user_rotation 1 || A shell settings put system user_rotation 0 ;;

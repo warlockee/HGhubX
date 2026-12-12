@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 一条命令发安卓新版（榛子 Hazel，工程在 flutter_proto/）：
- * 改版本号（flutter_proto/pubspec.yaml）→ flutter build apk --release（gradle 用 ~/.hghubx 的正式密钥签名）
+ * 改版本号（flutter_proto/pubspec.yaml）→ flutter build apk --release（gradle 用 ~/.hazel 的正式密钥签名）
  * → 校验包名 / 版本 / 正式签名 → 先传 APK 再原子替换 latest.json → 线上核对。
  * 装好的应用查 https://get.infer.ing/latest.json 的 "android" 键，自己会提示更新。
  *
@@ -18,7 +18,7 @@ import { buildManifest, bumpVersion, cmpVersion, parseBadging, pruneList, sha256
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const proj = join(root, "flutter_proto");
-const REL = "/data/hghubx-web/releases";
+const REL = "/data/hazel-web/releases";
 const PUBLIC_URL = "https://get.infer.ing";
 
 const argv = process.argv.slice(2);
@@ -36,10 +36,10 @@ function run(cmd, args, o = {}) {
 }
 const ssh = (s, o) => run("ssh", [host, s], o);
 
-const ANDROID_HOME = process.env.ANDROID_HOME || die("没有 ANDROID_HOME（先 source ~/.hghubx-env 或 scripts/android/env.sh）");
+const ANDROID_HOME = process.env.ANDROID_HOME || die("没有 ANDROID_HOME（先 source ~/.hazel-env 或 scripts/android/env.sh）");
 const btRoot = join(ANDROID_HOME, "build-tools");
 const bt = (t) => join(btRoot, readdirSync(btRoot).filter((d) => /^\d/.test(d)).sort((a, b) => cmpVersion(b, a))[0], t);
-if (!existsSync(join(process.env.HOME, ".hghubx", "keystore.properties"))) die("没有 ~/.hghubx/keystore.properties：没有正式密钥，不能发布");
+if (!existsSync(join(process.env.HOME, ".hazel", "keystore.properties"))) die("没有 ~/.hazel/keystore.properties：没有正式密钥，不能发布");
 
 /* ——— 1. 版本号（pubspec.yaml 的 version: x.y.z+versionCode，versionCode 规则与现役应用相同） ——— */
 const pubFile = join(proj, "pubspec.yaml");
@@ -69,7 +69,7 @@ if (!flag("--reuse-build") || !existsSync(apk)) {
 }
 const ver = run(bt("apksigner"), ["verify", "--verbose", "--print-certs", apk]).stdout;
 if (!/Verified using v2 scheme[^\n]*true/.test(ver)) die("没有通过 v2 签名校验");
-if (!/certificate DN: CN=HGhubX/.test(ver)) die("不是用正式密钥签的（可能退回了调试签名）");   // 签名证书沿用原来那把（~/.hghubx）
+if (!/certificate DN: CN=Hazel/.test(ver)) die("不是用正式密钥签的（可能退回了调试签名）");   // 签名证书沿用原来那把（~/.hazel）
 const badging = run(bt("aapt"), ["dump", "badging", apk]).stdout;
 const b = parseBadging(badging);
 if (b.name !== PKG) die(`包名不对：${b.name}，应该是 ${PKG}`);

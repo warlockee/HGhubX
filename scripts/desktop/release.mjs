@@ -11,7 +11,7 @@
  *   node scripts/desktop/release.mjs --run-id <id>          # 不重新构建，用那次 CI 的产物（版本号必须一致；没跑完会等，没分到机器的会重跑）
  * 其它：--version x.y.z  --notes-file <路径>  --min-version-code <n>  --platforms both|windows|macos  --host <ssh 别名，默认 alien-hub>
  *       --mac-host <ssh 别名，默认 mbp>  --mac-ci（macOS 也用 CI 构建；用 --run-id 时默认就是这样）
- * 需要：gh（已登录，有 warlockee/HGhubX 的权限）、ssh 到 alien-hub。
+ * 需要：gh（已登录，有 warlockee/Hazel 的权限）、ssh 到 alien-hub。
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, openSync, readSync, closeSync } from "node:fs";
@@ -22,9 +22,9 @@ import { bumpVersion, cmpVersion, desktopEntries, desktopPruneList, sha256File, 
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const proj = join(root, "flutter_proto");
-const REL = "/data/hghubx-web/releases";
+const REL = "/data/hazel-web/releases";
 const PUBLIC_URL = "https://get.infer.ing";
-const REPO = "warlockee/HGhubX";
+const REPO = "warlockee/Hazel";
 
 const argv = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
@@ -97,15 +97,15 @@ if (runId) await waitCi(runId);
 
 /* 在自己的 Mac 上构建 + 冒烟测试。输出直接写进日志文件（spawnSync 等 CI 时事件循环是堵住的，不能走管道） */
 function startMacBuild(h, sha) {
-  const logFile = join(tmpdir(), `hghubx-mac-${version}.log`);
+  const logFile = join(tmpdir(), `hazel-mac-${version}.log`);
   const fd = openSync(logFile, "w");
   const remote = [
     "set -e",
-    `[ -d ~/hghubx-build/.git ] || git clone -q https://github.com/${REPO}.git ~/hghubx-build`,
-    "cd ~/hghubx-build",
+    `[ -d ~/hazel-build/.git ] || git clone -q https://github.com/${REPO}.git ~/hazel-build`,
+    "cd ~/hazel-build",
     "git fetch -q origin",
     `git checkout -q --force --detach ${sha}`,
-    `exec scripts/desktop/build-mac.sh ${version} ~/hghubx-out/${version}`,
+    `exec scripts/desktop/build-mac.sh ${version} ~/hazel-out/${version}`,
   ].join("; ");
   const child = spawn("ssh", ["-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", h, remote], { stdio: ["ignore", fd, fd] });
   log(`macOS 在 ${h} 上构建（${sha.slice(0, 7)}，日志 ${logFile}）`);
@@ -136,14 +136,14 @@ async function waitCi(id) {
 }
 
 /* ——— 3. 下载产物、校验 ——— */
-const dl = mkdtempSync(join(tmpdir(), "hghubx-desk-"));
+const dl = mkdtempSync(join(tmpdir(), "hazel-desk-"));
 if (runId) run("gh", ["run", "download", String(runId), "-R", REPO, "-D", macHost ? join(dl, "windows") : dl, ...(macHost ? ["-n", "windows"] : [])]);
 if (macBuild) {
   const { code, logFile, host: h } = await macBuild;
   if (code !== 0) die(`${h} 上 macOS 构建或冒烟测试失败（退出码 ${code}），日志 ${logFile}：\n${readFileSync(logFile, "utf8").split("\n").slice(-20).join("\n")}`);
   log(readFileSync(logFile, "utf8").match(/冒烟测试通过.*/)?.[0] || "macOS 冒烟测试通过");
   mkdirSync(join(dl, "macos"), { recursive: true });
-  for (const n of [`Hazel-${version}-macos.zip`, `Hazel-${version}.dmg`]) run("scp", ["-q", `${h}:hghubx-out/${version}/${n}`, join(dl, "macos", n)]);
+  for (const n of [`Hazel-${version}-macos.zip`, `Hazel-${version}.dmg`]) run("scp", ["-q", `${h}:hazel-out/${version}/${n}`, join(dl, "macos", n)]);
 }
 const files = {};
 const want = {

@@ -5,11 +5,11 @@
 //   node codes.mjs revoke <名称|编号|码>          吊销（立即生效，其它设备不受影响）
 //   node codes.mjs set-admin <名称|编号|码>       设为管理员；加 --off 取消
 //   node codes.mjs show <名称|编号>               再次显示完整的码
-// 清单文件：HAZEL_CODES（旧名 HGHUBX_CODES），或 DATA_DIR/codes.json（Docker 里已设好），否则 ./codes.json。服务 2 秒内自动重读，不用重启。
+// 清单文件：HAZEL_CODES，或 DATA_DIR/codes.json（Docker 里已设好），否则 ./codes.json。服务 2 秒内自动重读，不用重启。
 import { addDevice, revokeDevice, setAdmin, listDevices, loadDoc, formatCode, normCode, idOf } from "./codes-lib.mjs";
 
-const FILE = process.env.HAZEL_CODES || process.env.HGHUBX_CODES || (process.env.DATA_DIR ? `${process.env.DATA_DIR}/codes.json` : "./codes.json");
-const SERVER = process.env.HAZEL_PUBLIC_URL || process.env.HGHUBX_PUBLIC_URL || "";
+const FILE = process.env.HAZEL_CODES || (process.env.DATA_DIR ? `${process.env.DATA_DIR}/codes.json` : "./codes.json");
+const SERVER = process.env.HAZEL_PUBLIC_URL || "";
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith("--")));
 const [cmd, ...rest] = args.filter((a) => !a.startsWith("--"));

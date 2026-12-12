@@ -17,7 +17,7 @@ execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=
   "-c:v", "libx264", "-pix_fmt", "yuvj420p", "-c:a", "aac", "-movflags", "+faststart", path.join(dir, "media", "长片", "phone.mp4")]);
 const PORT = 19900 + Math.floor(Math.random() * 90);
 const env = { ...process.env, PORT: String(PORT), MEDIA_DIR: path.join(dir, "media"), CACHE_DIR: path.join(dir, "cache") };
-delete env.HGHUBX_TOKEN; delete env.HGHUBX_CODES; delete env.DATA_DIR;
+delete env.HAZEL_TOKEN; delete env.HAZEL_CODES; delete env.DATA_DIR;
 const srv = spawn("node", ["nas-backend/server.mjs"], { env, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
 const done = (code) => { srv.kill("SIGTERM"); setTimeout(() => { srv.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); process.exit(code); }, 300); };
@@ -49,9 +49,9 @@ const startOf = (buf) => { const f = path.join(dir, "probe.ts"); fs.writeFileSyn
 // 直接跳到接近结尾（第 95 段 = 9 分 30 秒）：几秒内拿到，时间戳就在那个位置
 const far = await fetchSeg(95);
 assert.equal(far.status, 200, "拖到接近结尾的分段能取到");
-// 安卓的 hls.js 直接跨域取播放列表和分段（不经应用内代理）：都要带 CORS 头
+// 网页类客户端会跨域取播放列表和分段：都要带 CORS 头
 for (const u of [play.data.video_url, `${base}seg_00095.ts`]) {
-  const r = await fetch(u, { headers: { Origin: "http://tauri.localhost" } }); await r.arrayBuffer();
+  const r = await fetch(u, { headers: { Origin: "http://example.localhost" } }); await r.arrayBuffer();
   assert.equal(r.headers.get("access-control-allow-origin"), "*", "HLS 响应带 CORS 头：" + u.split("/").pop());
 }
 assert.ok(far.ms < 20000, `跳到末尾不用等前面的都转完：${far.ms}ms`);

@@ -1,4 +1,4 @@
-// NAS 后端鉴权：没令牌一律 401；只有设备连接码能登录（HGHUBX_TOKEN 只是内部签名密钥，不能当密码）；媒体地址带 /k/<会话> 前缀
+// NAS 后端鉴权：没令牌一律 401；只有设备连接码能登录（HAZEL_TOKEN 只是内部签名密钥，不能当密码）；媒体地址带 /k/<会话> 前缀
 import { spawn, execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,12 +9,12 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-auth-"));
 fs.mkdirSync(path.join(dir, "media", "分类"), { recursive: true });
 fs.writeFileSync(path.join(dir, "media", "分类", "a.mp4"), Buffer.alloc(4096, 1));
 const CODES = path.join(dir, "codes.json");
-const cli = (...a) => execFileSync("node", ["nas-backend/codes.mjs", ...a], { env: { ...process.env, HGHUBX_CODES: CODES }, encoding: "utf8" });
+const cli = (...a) => execFileSync("node", ["nas-backend/codes.mjs", ...a], { env: { ...process.env, HAZEL_CODES: CODES }, encoding: "utf8" });
 const out1 = cli("add", "手机"), out2 = cli("add", "平板"), outA = cli("add", "管理员", "--admin");
 const code1 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out1)[1], code2 = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(out2)[1];
 const codeA = /([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(outA)[1];
 const PORT = 18000 + Math.floor(Math.random() * 1000), SECRET = "s3cret-" + Math.random().toString(36).slice(2);
-const srv = spawn("node", ["nas-backend/server.mjs", path.join(dir, "media"), "--port", String(PORT), "--cache", path.join(dir, "cache")], { env: { ...process.env, HGHUBX_TOKEN: SECRET, HGHUBX_CODES: CODES }, stdio: ["ignore", "pipe", "pipe"] });
+const srv = spawn("node", ["nas-backend/server.mjs", path.join(dir, "media"), "--port", String(PORT), "--cache", path.join(dir, "cache")], { env: { ...process.env, HAZEL_TOKEN: SECRET, HAZEL_CODES: CODES }, stdio: ["ignore", "pipe", "pipe"] });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
 const done = (code) => { srv.kill("SIGKILL"); fs.rmSync(dir, { recursive: true, force: true }); process.exit(code); };
 process.on("uncaughtException", (e) => { console.error(e, "\n--- server log\n" + log); done(1); });
@@ -31,7 +31,7 @@ let r = await (await env("/api/videos")).json();
 assert.equal(r.status, 0, "未登录的信封被拒");
 r = await (await env("/api/account/loginByPassword", { username: "a", password: "bad" }, {}, "POST")).json();
 assert.equal(r.status, 0, "密码错误不发令牌");
-assert.equal((await login(SECRET)).status, 0, "管理员密钥（HGHUBX_TOKEN）不能当密码登录");
+assert.equal((await login(SECRET)).status, 0, "管理员密钥（HAZEL_TOKEN）不能当密码登录");
 assert.equal((await fetch(B + "/library/status", { headers: { Authorization: `Bearer ${SECRET}` } })).status, 401, "管理员密钥也不能直接当令牌用");
 r = await login(code1);
 assert.equal(r.status, 1); const tok = r.data.token; assert.ok(tok && tok !== SECRET && tok !== code1.replace(/-/g, ""), "发的是会话令牌，不是密钥也不是连接码");

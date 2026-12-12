@@ -4,7 +4,7 @@
 # iOS 上读不到环境变量，所以测试服务器的地址和连接码用 --dart-define 编进去（见 lib/desktop/smoke.dart）。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT="$(mkdir -p "${1:-/tmp/hghubx-ios-smoke}" && cd "${1:-/tmp/hghubx-ios-smoke}" && pwd)"
+OUT="$(mkdir -p "${1:-/tmp/hazel-ios-smoke}" && cd "${1:-/tmp/hazel-ios-smoke}" && pwd)"
 export PATH="$HOME/.local/opt/flutter/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 PORT=18094
 rm -f "$OUT"/*

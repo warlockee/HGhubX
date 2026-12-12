@@ -68,7 +68,7 @@ test("APK：类型 / 附件文件名 / 长缓存 / Range / 哈希与清单一致
 });
 
 test("不列目录、不暴露别的路径", async () => {
-  for (const p of ["/releases/", "/releases", "/srv/", "/../etc/passwd", "/nginx.conf", "/releases/HGhubX-9.9.9.apk", "/releases/evil.txt", "/site/index.html"]) {
+  for (const p of ["/releases/", "/releases", "/srv/", "/../etc/passwd", "/nginx.conf", "/releases/Other-9.9.9.apk", "/releases/evil.txt", "/site/index.html"]) {
     const r = await get(p);
     assert.ok([301, 400, 403, 404].includes(r.status), `${p} → ${r.status}`);
     assert.doesNotMatch(await r.text(), /Index of|autoindex/i);

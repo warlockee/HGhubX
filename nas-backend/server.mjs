@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 榛子 Hazel 服务器（原 HGhubX NAS 后端）：把本地影片目录包装成客户端用的 edge_v1 接口。零依赖，Node >= 18，需要 ffmpeg/ffprobe。
+// 榛子 Hazel 服务器：把本地影片目录包装成客户端用的 edge_v1 接口。零依赖，Node >= 18，需要 ffmpeg/ffprobe。
 //
 // 用法：  node server.mjs /path/to/media [--port 8080] [--cache ./cache] [--cache-max-gb 20]
 // 目录约定（按 NAS 内容自动分类）：
@@ -20,8 +20,8 @@ import { qrSvg } from "./qr.mjs";
 import { normCode, idOf, formatCode, addDevice, revokeDevice, listDevices, getDeviceCode } from "./codes-lib.mjs";
 
 const execFileP = promisify(execFile);
-// 环境变量：新名字 HAZEL_*，旧部署里的 HGHUBX_* 照样认
-const envOf = (k) => process.env[`HAZEL_${k}`] ?? process.env[`HGHUBX_${k}`];
+// 环境变量都以 HAZEL_ 开头
+const envOf = (k) => process.env[`HAZEL_${k}`];
 const argv = process.argv.slice(2);
 const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def; };
 const MEDIA_DIR = path.resolve(argv.find((a, i) => !a.startsWith("--") && !(argv[i - 1] || "").startsWith("--")) || process.env.MEDIA_DIR || "./media");
