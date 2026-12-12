@@ -4,19 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>连接片库 · 榛子</title>
+<title>连接片库 · Hazel 榛子</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' rx='44' fill='%23D08A3C'/%3E%3Cg transform='translate%2818 14.4%29 scale%28.82%29'%3E%3Cpath d='M100 44c36 0 58 34 58 70 0 36-26 62-58 62s-58-26-58-62c0-36 22-70 58-70z' fill='%2316110D'/%3E%3Cpath d='M46 82c8-30 30-48 54-48s46 18 54 48c-14-8-28-3-36-12-6 8-30 8-36 0-8 9-22 4-36 12z' fill='%23F3E9DC'/%3E%3Cpath d='M100 34l5-18' stroke='%23F3E9DC' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M88 102l36 21-36 21z' fill='%23D08A3C'/%3E%3C/g%3E%3C/svg%3E">
 <style>
-body{margin:0;background:#0f1115;color:#e8eaed;font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px 40px}
+body{margin:0;background:#16110D;color:#F3E9DC;font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px 40px}
 main{max-width:520px;margin:0 auto}
 h1{font-size:26px;margin:24px 0 8px}
-p{color:#9aa0a6;margin:10px 0}
-b{color:#e8eaed}
-.btn{display:block;text-align:center;background:#1a73e8;color:#fff;text-decoration:none;font-weight:700;padding:15px;border-radius:14px;margin-top:20px;border:0;font-size:16px;width:100%;cursor:pointer}
-.btn.alt{background:#2a2f37}
-.card{background:#171a20;border-radius:14px;padding:16px;margin-top:20px}
+p{color:#B9A792;margin:10px 0}
+b{color:#F3E9DC}
+.btn{display:block;text-align:center;background:#D08A3C;color:#1E1208;text-decoration:none;font-weight:700;padding:15px;border-radius:14px;margin-top:20px;border:0;font-size:16px;width:100%;cursor:pointer}
+.btn.alt{background:#2B211A}
+.card{background:#221A14;border-radius:14px;padding:16px;margin-top:20px}
 .kv{display:flex;justify-content:space-between;gap:12px;margin:6px 0;word-break:break-all}
-.kv span{color:#9aa0a6;flex:none}
-code{font-size:18px;letter-spacing:1px;color:#e8eaed}
+.kv span{color:#B9A792;flex:none}
+code{font-size:18px;letter-spacing:1px;color:#F3E9DC}
 .qr{width:220px;height:220px;margin:12px auto 0}
 .qr svg{width:100%;height:100%;border-radius:8px}
 [hidden]{display:none!important}
@@ -24,6 +25,7 @@ code{font-size:18px;letter-spacing:1px;color:#e8eaed}
 </head>
 <body>
 <main>
+<div style="display:flex;align-items:center;gap:10px"><svg width="29" height="40" viewBox="38 10 124 170" aria-hidden="true"><path d="M100 44c36 0 58 34 58 70 0 36-26 62-58 62s-58-26-58-62c0-36 22-70 58-70z" fill="#D08A3C"/><path d="M46 82c8-30 30-48 54-48s46 18 54 48c-14-8-28-3-36-12-6 8-30 8-36 0-8 9-22 4-36 12z" fill="#F0B56A"/><path d="M100 34l5-18" stroke="#F0B56A" stroke-width="7" stroke-linecap="round"/><path d="M88 102l36 21-36 21z" fill="#16110D"/></svg><b style="font-size:20px">Hazel</b><span style="color:#F0B56A;letter-spacing:3px;font-weight:600">榛子</span></div>
 <div id="bad" hidden>
   <h1>邀请链接不完整</h1>
   <p>请把管理员发来的链接完整复制过来再打开，或者直接让管理员重新生成一个。</p>
@@ -34,7 +36,7 @@ code{font-size:18px;letter-spacing:1px;color:#e8eaed}
   <p>有人邀请你连接到 <b id="host"></b>。</p>
   <div id="phone" hidden>
     <a class="btn" id="open">在 App 里打开</a>
-    <p>还没装 App？<a href="/" style="color:#8ab4f8">先去下载页安装</a>，装好后回到这一页再点上面的按钮。</p>
+    <p>还没装 App？<a href="/" style="color:#F0B56A">先去下载页安装</a>，装好后回到这一页再点上面的按钮。</p>
   </div>
   <div id="desk" hidden>
     <div class="card">

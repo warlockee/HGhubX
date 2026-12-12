@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../brand.dart';
 import '../api.dart';
 import '../crash.dart';
 import '../feed.dart';
@@ -334,7 +335,7 @@ class _Sidebar extends StatelessWidget {
           if (!compact)
             Padding(
               padding: const EdgeInsets.only(top: 8, left: 6),
-              child: Text('$appName Hazel · $osName ${version.isEmpty ? '' : version}', style: TextStyle(color: t.dim, fontSize: 11)),
+              child: Text('Hazel 榛子 · $osName ${version.isEmpty ? '' : version}', style: TextStyle(color: t.dim, fontSize: 11)),
             ),
         ]),
       ),
@@ -423,7 +424,7 @@ Future<void> deskInit() async {
     minimumSize: min,
     center: true,
     title: appName,
-    backgroundColor: Color(0xFF1A1A1A),
+    backgroundColor: Brand.night,
     titleBarStyle: TitleBarStyle.hidden,
     windowButtonVisibility: true,
   );

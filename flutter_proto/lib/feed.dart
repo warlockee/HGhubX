@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import 'api.dart';
+import 'brand.dart';
 import 'native.dart';
 import 'desktop/player.dart';
 import 'desktop/smoke.dart';
@@ -985,7 +986,7 @@ class _OverlayState extends State<_Overlay> {
           _railBtn(fav ? Icons.star_rounded : Icons.star_border_rounded, fav ? '已收藏' : '收藏', () {
             st.toggleFav(f.id);
             toast(st.isFav(f.id) ? '已收藏' : '已取消收藏');
-          }, color: fav ? const Color(0xFFFFC53D) : null),
+          }, color: fav ? Brand.kernel : null),
           _railBtn(Icons.playlist_add_rounded, st.inQueue(f.id) ? '已在队列' : '待播', () {
             if (st.inQueue(f.id)) {
               st.dequeue(f.id);
@@ -996,7 +997,7 @@ class _OverlayState extends State<_Overlay> {
             }
           }),
           if (subs?.caps != null)
-            _railBtn(Icons.subtitles_rounded, '字幕', () => showSubtitleMenu(context, subs!), color: subOn ? const Color(0xFFFFC53D) : null),
+            _railBtn(Icons.subtitles_rounded, '字幕', () => showSubtitleMenu(context, subs!), color: subOn ? Brand.kernel : null),
           _railBtn(Icons.fullscreen_rounded, '全屏', () => feed._enterFull()),
         ]),
       ),
@@ -1087,7 +1088,7 @@ class _OverlayState extends State<_Overlay> {
               if (subs?.caps != null)
                 IconButton(
                   onPressed: () => showSubtitleMenu(context, subs!),
-                  icon: Icon(Icons.subtitles_rounded, color: subOn ? const Color(0xFFFFC53D) : Colors.white),
+                  icon: Icon(Icons.subtitles_rounded, color: subOn ? Brand.kernel : Colors.white),
                 ),
               IconButton(
                 onPressed: () => feed.setState(() => feed.locked = true),
@@ -1136,7 +1137,7 @@ class _OverlayState extends State<_Overlay> {
                 trackHeight: 3,
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                activeTrackColor: Colors.white,
+                activeTrackColor: Brand.kernel,
                 thumbColor: Colors.white,
                 inactiveTrackColor: Colors.white24,
                 secondaryActiveTrackColor: Colors.white54,
@@ -1213,7 +1214,7 @@ Future<void> showDetails(BuildContext context, Api api, Film f) => showModalBott
       context: context,
       constraints: isDesktop ? const BoxConstraints(maxWidth: 640) : null,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1C1C1E),
+      backgroundColor: Brand.wood,
       builder: (_) => DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.6,

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'brand.dart';
 import 'desktop/theme.dart';
 import 'store.dart';
 import 'ui.dart';
@@ -175,7 +176,7 @@ class SubtitleText extends StatelessWidget {
 Future<void> showSubtitleMenu(BuildContext context, Subs subs) => showModalBottomSheet(
       context: context,
       constraints: isDesktop ? const BoxConstraints(maxWidth: 520) : null,
-      backgroundColor: const Color(0xFF1C1C1E),
+      backgroundColor: Brand.wood,
       isScrollControlled: true,
       builder: (_) => Theme(data: darkTheme, child: _SubMenu(subs: subs)),
     );

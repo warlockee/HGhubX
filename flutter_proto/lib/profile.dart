@@ -268,7 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             ListTile(
               title: const Text('关于'),
-              subtitle: Text('$appName Hazel ${isDesktop ? (Platform.isMacOS ? 'macOS' : (Platform.isWindows ? 'Windows' : 'Linux')) : (Platform.isIOS ? 'iPhone' : '安卓')} 版 $version'),
+              subtitle: Text('Hazel 榛子 ${isDesktop ? (Platform.isMacOS ? 'macOS' : (Platform.isWindows ? 'Windows' : 'Linux')) : (Platform.isIOS ? 'iPhone' : '安卓')} 版 $version'),
               onTap: () {
                 Clipboard.setData(ClipboardData(text: st.server));
                 toast('已复制服务器地址');

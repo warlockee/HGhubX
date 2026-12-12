@@ -90,7 +90,7 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "aimesh" "\0"
-            VALUE "FileDescription", "榛子 Hazel" "\0"
+            VALUE "FileDescription", "Hazel" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "Hazel" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 aimesh" "\0"

@@ -1,7 +1,9 @@
-// 桌面版配色：沿用旧版桌面端（Tauri，src/index.css）的色板，深色默认，可切浅色。
+// 桌面版配色：榛子色板（lib/brand.dart），深色默认，可切浅色。
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../brand.dart';
 
 final bool isDesktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
@@ -11,28 +13,28 @@ class Tok {
   static const d = Tok._(true), l = Tok._(false);
   static Tok of(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? d : l;
 
-  Color get canvas => dark ? const Color(0xFF1A1A1A) : const Color(0xFFF3F3F3);
-  Color get bg => dark ? const Color(0xFF202020) : const Color(0xFFF9F9F9);
-  Color get s1 => dark ? const Color(0xFF272727) : const Color(0xFFFFFFFF);
-  Color get s2 => dark ? const Color(0xFF2C2C2C) : const Color(0xFFF3F3F3);
-  Color get s3 => dark ? const Color(0xFF343434) : const Color(0xFFE8E8E8);
-  Color get s4 => dark ? const Color(0xFF3E3E3E) : const Color(0xFFDCDCDC);
-  Color get on => dark ? Colors.white : const Color(0xFF1A1A1A);
-  Color get mut => dark ? const Color(0xFFC5C5C5) : const Color(0xFF5C5C5C);
-  Color get dim => dark ? const Color(0xFF8B8B8B) : const Color(0xFF8A8A8A);
-  Color get primary => dark ? const Color(0xFF60CDFF) : const Color(0xFF0067C0);
-  Color get star => dark ? const Color(0xFFE8C250) : const Color(0xFF9A6B00);
-  Color get line => dark ? const Color(0x14FFFFFF) : const Color(0x14000000);
+  Color get canvas => dark ? const Color(0xFF110D0A) : const Color(0xFFF3E9DC);
+  Color get bg => dark ? Brand.night : Brand.paperHi;
+  Color get s1 => dark ? Brand.wood : Colors.white;
+  Color get s2 => dark ? Brand.wood2 : const Color(0xFFF7EFE4);
+  Color get s3 => dark ? Brand.wood3 : const Color(0xFFEEE2D2);
+  Color get s4 => dark ? const Color(0xFF413328) : const Color(0xFFE0D2BF);
+  Color get on => dark ? Brand.paper : Brand.ink;
+  Color get mut => dark ? Brand.mute : Brand.inkMute;
+  Color get dim => dark ? const Color(0xFF8E7D6B) : const Color(0xFF8C7965);
+  Color get primary => dark ? Brand.shell : Brand.shellDeep;
+  Color get star => dark ? Brand.kernel : const Color(0xFF9A6B00);
+  Color get line => dark ? const Color(0x1AF3E9DC) : const Color(0x1A2A1E14);
   /// 播放区底色（不管深浅都是深的）
-  static const video = Color(0xFF15181D);
-  static const seek = Color(0xFF80BBDF);
+  static const video = Color(0xFF0F0B08);
+  static const seek = Brand.kernel;
 }
 
 ThemeData buildDeskTheme(bool dark) {
   final t = dark ? Tok.d : Tok.l;
   final cs = ColorScheme.fromSeed(seedColor: t.primary, brightness: dark ? Brightness.dark : Brightness.light).copyWith(
     primary: t.primary,
-    onPrimary: dark ? const Color(0xFF00283A) : Colors.white,
+    onPrimary: dark ? const Color(0xFF1E1208) : Colors.white,
     surface: t.bg,
     onSurface: t.on,
     onSurfaceVariant: t.mut,

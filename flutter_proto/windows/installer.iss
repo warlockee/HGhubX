@@ -11,9 +11,9 @@
 
 [Setup]
 AppId={{5B51B3DB-C323-4B2B-A82F-C047DA7BA443}
-AppName=榛子 Hazel
+AppName=Hazel
 AppVersion={#AppVersion}
-AppVerName=榛子 Hazel {#AppVersion}
+AppVerName=Hazel {#AppVersion}
 AppPublisher=aimesh
 AppPublisherURL=https://get.infer.ing/
 DefaultDirName={localappdata}\Programs\Hazel
@@ -31,7 +31,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\Hazel.exe
-UninstallDisplayName=榛子 Hazel
+UninstallDisplayName=Hazel 榛子
 CloseApplications=force
 RestartApplications=no
 VersionInfoVersion={#AppVersion}
@@ -52,8 +52,8 @@ Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 Type: filesandordirs; Name: "{app}\data"
 
 [Icons]
-Name: "{userprograms}\榛子"; Filename: "{app}\Hazel.exe"
-Name: "{userdesktop}\榛子"; Filename: "{app}\Hazel.exe"; Tasks: desktopicon
+Name: "{userprograms}\Hazel"; Filename: "{app}\Hazel.exe"
+Name: "{userdesktop}\Hazel"; Filename: "{app}\Hazel.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Hazel.exe"; Description: "{cm:LaunchProgram,榛子}"; Flags: nowait postinstall
+Filename: "{app}\Hazel.exe"; Description: "{cm:LaunchProgram,Hazel}"; Flags: nowait postinstall

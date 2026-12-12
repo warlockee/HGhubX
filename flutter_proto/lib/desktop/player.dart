@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
+import '../brand.dart';
 import '../api.dart';
 import '../feed.dart';
 import '../store.dart';
@@ -505,7 +506,7 @@ class _StageState extends State<_Stage> {
         ),
         _roundBtn(Icons.keyboard_arrow_down_rounded, '下一部（PageDown）', feed.index + 1 < n ? feed.next : null),
         const SizedBox(height: 18),
-        _railItem(fav ? Icons.star_rounded : Icons.star_border_rounded, fav ? '已收藏' : '收藏', feed.toggleFav, color: fav ? const Color(0xFFE8C250) : null),
+        _railItem(fav ? Icons.star_rounded : Icons.star_border_rounded, fav ? '已收藏' : '收藏', feed.toggleFav, color: fav ? Brand.kernel : null),
         _railItem(queued ? Icons.playlist_add_check_rounded : Icons.playlist_add_rounded, queued ? '已在待播' : '待播', () {
           if (queued) {
             Store.i.dequeue(f.id);
@@ -514,9 +515,9 @@ class _StageState extends State<_Stage> {
             Store.i.enqueue(f);
             toast('已加入待播 · 第 ${Store.i.queue.length} 部');
           }
-        }, color: queued ? const Color(0xFF60CDFF) : null),
+        }, color: queued ? Brand.shell : null),
         if (subs?.caps != null)
-          _railItem(Icons.subtitles_rounded, '字幕', () => showSubtitleMenu(context, subs!), color: subOn ? const Color(0xFFFFC53D) : null),
+          _railItem(Icons.subtitles_rounded, '字幕', () => showSubtitleMenu(context, subs!), color: subOn ? Brand.kernel : null),
         _railItem(Icons.info_outline_rounded, '详情', () => showDetails(context, feed.widget.api, f)),
       ]),
     );
@@ -582,7 +583,7 @@ class _ErrorBox extends StatelessWidget {
   final VoidCallback onRetry;
   @override
   Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(color: const Color(0xE61C1C1E), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: const Color(0xE6221A14), borderRadius: BorderRadius.circular(14)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -631,7 +632,7 @@ class _Controls extends StatelessWidget {
             const Spacer(),
             if (subs?.caps != null)
               _btn(Icons.subtitles_rounded, '字幕（V）', () => showSubtitleMenu(context, subs!),
-                  color: Store.i.subMode != SubMode.off && subs?.ready == true ? const Color(0xFFFFC53D) : null),
+                  color: Store.i.subMode != SubMode.off && subs?.ready == true ? Brand.kernel : null),
             if (!narrow) _SpeedMenu(feed: feed),
             const _Volume(),
             if (!narrow) _btn(Icons.lock_outline_rounded, '锁定（防误触）', feed.lock),

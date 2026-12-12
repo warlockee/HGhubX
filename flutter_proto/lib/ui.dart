@@ -5,16 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'api.dart';
+import 'brand.dart';
 
 final navKey = GlobalKey<NavigatorState>();
 /// 桌面版：叠加的页面放在主区域里的子导航（标题栏和侧边栏不被盖住）
 GlobalKey<NavigatorState>? pageNavKey;
 
-ThemeData buildTheme(bool dark) => ThemeData(
-      brightness: dark ? Brightness.dark : Brightness.light,
-      colorSchemeSeed: const Color(0xFF0B6E99),
-      useMaterial3: true,
-    );
+ThemeData buildTheme(bool dark) {
+  final cs = brandScheme(dark);
+  return ThemeData(
+    brightness: dark ? Brightness.dark : Brightness.light,
+    colorScheme: cs,
+    scaffoldBackgroundColor: cs.surface,
+    useMaterial3: true,
+  );
+}
 
 /// 播放页上的弹层（详情、字幕菜单）不管全局深浅，一律深色
 final darkTheme = buildTheme(true);
@@ -49,7 +54,7 @@ void toast(String msg, {Duration d = const Duration(milliseconds: 1800)}) {
           child: Material(
             color: Colors.transparent,
             child: DecoratedBox(
-              decoration: BoxDecoration(color: const Color(0xE6202124), borderRadius: BorderRadius.circular(20)),
+              decoration: BoxDecoration(color: const Color(0xE6221A14), borderRadius: BorderRadius.circular(20)),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                 child: Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 14)),
@@ -86,15 +91,15 @@ class Cover extends StatelessWidget {
   final BoxFit fit;
   @override
   Widget build(BuildContext context) {
-    if (url.isEmpty) return const ColoredBox(color: Color(0xFF1E2430));
+    if (url.isEmpty) return const ColoredBox(color: Brand.coverBlank);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return Image.network(
       url,
       fit: fit,
       cacheWidth: width == null ? null : (width! * dpr).round(),
       gaplessPlayback: true,
-      errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF1E2430)),
-      frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : const ColoredBox(color: Color(0xFF1E2430)),
+      errorBuilder: (_, __, ___) => const ColoredBox(color: Brand.coverBlank),
+      frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : const ColoredBox(color: Brand.coverBlank),
     );
   }
 }

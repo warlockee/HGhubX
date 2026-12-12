@@ -75,7 +75,9 @@ const b = parseBadging(badging);
 if (b.name !== PKG) die(`包名不对：${b.name}，应该是 ${PKG}`);
 if (b.versionName !== version || b.versionCode !== versionCode) die(`APK 里的版本 ${b.versionName}/${b.versionCode} 与期望 ${version}/${versionCode} 不符`);
 if (b.debuggable) die("这是 debuggable 的包，不能发布");
-if (/application-label:'([^']*)'/.exec(badging)?.[1] !== "榛子") die("应用名不是「榛子」");
+// 桌面上的应用名跟系统语言：默认 Hazel，中文系统 榛子
+if (/application-label:'([^']*)'/.exec(badging)?.[1] !== "Hazel") die("默认应用名不是 Hazel");
+if (/application-label-zh:'([^']*)'/.exec(badging)?.[1] !== "榛子") die("中文应用名不是「榛子」（res/values-zh/strings.xml）");
 // 局域网里自架的服务器是 http：不允许明文的话系统播放器不肯取流
 const tree = run(bt("aapt"), ["dump", "xmltree", apk, "AndroidManifest.xml"]).stdout;
 if (!/usesCleartextTraffic\([^)]*\)=\(type 0x12\)0xffffffff/.test(tree)) die("清单里没有 usesCleartextTraffic=true：局域网 http 服务器会放不了");

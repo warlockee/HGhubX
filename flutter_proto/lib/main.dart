@@ -17,6 +17,7 @@ import 'feed.dart';
 import 'home.dart';
 import 'invite.dart';
 import 'links.dart';
+import 'logo.dart';
 import 'native.dart';
 import 'profile.dart';
 import 'search.dart';
@@ -221,8 +222,8 @@ class _LoginPageState extends State<LoginPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(appName, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
+                const Align(alignment: Alignment.centerLeft, child: HazelLockup(size: 60)),
+                const SizedBox(height: 20),
                 Text('点管理员发来的邀请链接会自动连上；也可以粘贴邀请链接，或手动输入连接码。', style: TextStyle(color: Theme.of(context).hintColor, height: 1.5)),
                 const SizedBox(height: 16),
                 Row(children: [
