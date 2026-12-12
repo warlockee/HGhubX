@@ -5,7 +5,7 @@
  *
  *   asc.mjs get <路径>                                   GET，打印 JSON（比如 /v1/certificates）
  *   asc.mjs cert <DISTRIBUTION|DEVELOPER_ID_APPLICATION>  新建证书：本机生成私钥和 CSR → 提交 → 私钥和证书导入签名钥匙串
- *   asc.mjs bundle <com.x.y> <名字>                       注册 App ID（已有就跳过），打印 id
+ *   asc.mjs bundle <com.x.y> <名字>                       注册 App ID（已有就只把名字改对），打印 id
  *   asc.mjs bundle-delete <com.x.y>                       删掉 App ID（连同用它的描述文件）
  *   asc.mjs device <名字> <UDID>                          登记 iPhone（已有就跳过）
  *   asc.mjs devices                                       列出已登记的设备
@@ -84,7 +84,10 @@ if (cmd === "get") {
   const [ident, name] = a;
   const got = await api("GET", `/v1/bundleIds?filter[identifier]=${encodeURIComponent(ident)}`);
   const hit = got.data.find((d) => d.attributes.identifier === ident);
-  if (hit) { console.log(hit.id); process.exit(0); }
+  if (hit) {
+    if (name && hit.attributes.name !== name) await api("PATCH", `/v1/bundleIds/${hit.id}`, { data: { type: "bundleIds", id: hit.id, attributes: { name } } });
+    console.log(hit.id); process.exit(0);
+  }
   const r = await api("POST", "/v1/bundleIds", { data: { type: "bundleIds", attributes: { identifier: ident, name, platform: "IOS" } } });
   console.log(r.data.id);
 } else if (cmd === "bundle-delete") {
