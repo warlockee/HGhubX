@@ -13,7 +13,7 @@ h1{font-size:26px;margin:24px 0 8px}
 p{color:#B9A792;margin:10px 0}
 b{color:#F3E9DC}
 .btn{display:block;text-align:center;background:#D08A3C;color:#1E1208;text-decoration:none;font-weight:700;padding:15px;border-radius:14px;margin-top:20px;border:0;font-size:16px;width:100%;cursor:pointer}
-.btn.alt{background:#2B211A}
+.btn.alt{background:#2B211A;color:#F3E9DC}
 .card{background:#221A14;border-radius:14px;padding:16px;margin-top:20px}
 .kv{display:flex;justify-content:space-between;gap:12px;margin:6px 0;word-break:break-all}
 .kv span{color:#B9A792;flex:none}
@@ -44,8 +44,9 @@ code{font-size:18px;letter-spacing:1px;color:#F3E9DC}
       <div class="qr" id="qr"></div>
     </div>
     <div class="card">
-      <p style="margin-top:0"><b>电脑上用：</b>打开 App，在首屏点「粘贴邀请链接」。</p>
-      <button class="btn" id="copy" type="button">复制邀请链接</button>
+      <p style="margin-top:0"><b>电脑上用：</b>装好电脑版以后点下面的按钮；打不开的话复制链接，在 App 首屏点「粘贴邀请链接」。</p>
+      <a class="btn" id="open-desk">在电脑版里打开</a>
+      <button class="btn alt" id="copy" type="button">复制邀请链接</button>
     </div>
   </div>
   <div class="card">

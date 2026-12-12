@@ -1,5 +1,5 @@
 // 深度链接：点邀请页的「在 App 里打开」（hazel://connect?s=…&c=…）把 App 唤起来，直接连那台服务器。
-// 安卓 / iOS / macOS 由系统转交；Windows 没注册协议，用输码页的「粘贴邀请链接」。
+// 安卓 / iOS / macOS 由系统转交；Windows 由安装程序在注册表登记协议，已开着时 main.cpp 把链接转给那个窗口。
 import 'dart:async';
 import 'dart:io';
 
@@ -14,7 +14,7 @@ class Links {
   static StreamSubscription<Uri>? _sub;
 
   static void init() {
-    if (!(Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) return;
+    if (!(Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows)) return;
     // uriLinkStream 也会送出冷启动时的那条链接
     _sub ??= AppLinks().uriLinkStream.listen((u) => handle(u.toString()), onError: (_) {});
   }

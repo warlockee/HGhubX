@@ -55,5 +55,12 @@ Type: filesandordirs; Name: "{app}\data"
 Name: "{userprograms}\Hazel"; Filename: "{app}\Hazel.exe"
 Name: "{userdesktop}\Hazel"; Filename: "{app}\Hazel.exe"; Tasks: desktopicon
 
+[Registry]
+; hazel:// 邀请链接（点邀请页的「在 App 里打开」）唤起 Hazel；按用户装，写 HKCU
+Root: HKCU; Subkey: "Software\Classes\hazel"; ValueType: string; ValueName: ""; ValueData: "URL:Hazel"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\hazel"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\hazel\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Hazel.exe,0"
+Root: HKCU; Subkey: "Software\Classes\hazel\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Hazel.exe"" ""%1"""
+
 [Run]
 Filename: "{app}\Hazel.exe"; Description: "{cm:LaunchProgram,Hazel}"; Flags: nowait postinstall

@@ -1,6 +1,6 @@
 // 邀请链接：https://get.infer.ing/join#s=<服务器地址>&c=<连接码>
 // 服务器地址和连接码都放在 # 后面：浏览器不会把它发给本站，本站日志里也不会有。
-// 手机：按钮唤起 App（hazel://connect?s=…&c=…），没装就去下载页；电脑：给手机扫的二维码 + 复制链接给电脑版粘贴。
+// 手机：按钮唤起 App（hazel://connect?s=…&c=…），没装就去下载页；电脑：给手机扫的二维码 + 唤起电脑版（同样的 hazel:// 链接），打不开就复制链接给电脑版粘贴。
 import { qrSvg } from "./qr.js";
 
 const $ = (id) => document.getElementById(id);
@@ -32,6 +32,7 @@ else {
     $("open").href = app;
   } else {
     $("desk").hidden = false;
+    $("open-desk").href = app;
     try { $("qr").innerHTML = qrSvg(location.href); } catch { $("qr").hidden = true; }
     $("copy").onclick = async () => {
       try { await navigator.clipboard.writeText(location.href); $("copy").textContent = "已复制"; } catch { $("copy").textContent = "复制失败，请手动复制地址栏"; }
