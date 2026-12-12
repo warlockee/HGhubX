@@ -12,6 +12,7 @@ import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../brand.dart';
+import '../logo.dart';
 import '../api.dart';
 import '../crash.dart';
 import '../feed.dart';
@@ -206,12 +207,12 @@ class DeskTitleBar extends StatelessWidget {
       height: 44,
       child: Row(children: [
         SizedBox(width: mac ? 84 : 14),
-        // 字标：HG + hub（细）+ X（主色）
-        _drag(Text.rich(TextSpan(style: TextStyle(fontSize: 15, color: t.on, letterSpacing: 0.2), children: [
-          const TextSpan(text: 'HG', style: TextStyle(fontWeight: FontWeight.w700)),
-          const TextSpan(text: 'hub', style: TextStyle(fontWeight: FontWeight.w300)),
-          TextSpan(text: 'X', style: TextStyle(fontWeight: FontWeight.w700, color: t.primary)),
-        ]))),
+        // 标志 + 字标
+        _drag(Row(mainAxisSize: MainAxisSize.min, children: [
+          HazelMark(size: 24, play: t.bg),
+          const SizedBox(width: 4),
+          Text('Hazel', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: t.on, letterSpacing: 0.2)),
+        ])),
         const SizedBox(width: 10),
         if (onSearch != null) _barBtn(context, Icons.view_sidebar_outlined, '侧边栏（Ctrl/⌘+B）', cycleRail),
         Expanded(child: _drag(const SizedBox.expand())),
