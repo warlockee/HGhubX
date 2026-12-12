@@ -25,7 +25,7 @@ P=$(sed -n 's/^version: *\([0-9.]*\)+.*/\1/p' pubspec.yaml)
 [ "$P" = "$V" ] || { echo "pubspec 版本 $P 和要构建的 $V 不一致"; exit 1; }
 WANT_FLUTTER=$(sed -n 's/^ *FLUTTER_VERSION: *"\{0,1\}\([0-9.]*\)"\{0,1\}/\1/p' "$ROOT/.github/workflows/desktop.yml" | head -1)
 HAVE_FLUTTER=$(flutter --version 2>/dev/null | sed -n 's/^Flutter \([0-9.]*\).*/\1/p')
-[ -z "$WANT_FLUTTER" ] || [ "$WANT_FLUTTER" = "$HAVE_FLUTTER" ] || echo "注意：这台 Mac 的 Flutter 是 $HAVE_FLUTTER，CI 用的是 $WANT_FLUTTER"
+[ -z "$WANT_FLUTTER" ] || [ "$WANT_FLUTTER" = "$HAVE_FLUTTER" ] || echo "注意：这台 Mac 的 Flutter 是 ${HAVE_FLUTTER}，CI 用的是 ${WANT_FLUTTER}"
 
 echo "== 构建 $V"
 flutter pub get >/dev/null
