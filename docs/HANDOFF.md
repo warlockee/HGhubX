@@ -1,6 +1,8 @@
-# HGhubX 交接文档（2026-12-11 更新）
+# 榛子 Hazel 交接文档（2026-12-11 更新）
 
 换电脑继续开发用。内容包括：代码在哪、怎么构建发版、现在做到哪、还剩什么。
+
+**名字与视觉**：产品原名 HGhubX，1.6.0 起叫 **Hazel**（中文名 **榛子**）。安卓 / iPhone / Mac 的应用标识统一为 `com.aimesh.player`（和旧版不能覆盖安装；目前没有外部用户，所以没做迁移）。桌面上的应用名跟系统语言：中文「榛子」，其他「Hazel」；Windows / Mac 叫 Hazel。视觉是「暖榛」方案：标志、色板、图标生成脚本都在 `brand/`（`brand/palette.md`；改标志后跑 `bash brand/gen.sh`），应用里的色板在 `flutter_proto/lib/brand.dart`。仓库名、服务器目录（`/data/hghubx*`）、签名密钥（`~/.hghubx`）、mbp 上的 `~/hghubx-build` 等基础设施名字没改。
 
 **不在仓库里、新机器上要另外准备的东西**（都不能提交到仓库）：
 - `~/.hghubx/`：安卓签名 keystore 和密码。没有它就发不了能覆盖安装的更新包。请先备份到新机器。
@@ -158,7 +160,7 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 | `crashlog.dart` | 没接住的 Dart 异常记到 `crash.log`，下次启动由 `crash.dart` 发到自己的服务器 |
 
 - 首页右侧片库抽屉 = `LibraryPage(onClose: …)`（嵌入模式，不 `Navigator.pop`）。
-- Windows 安装到 `%LOCALAPPDATA%\Programs\HGhubX`（不要管理员）。安装程序会静默卸掉旧的 Tauri 版（不带 `/DELETEAPPDATA`，数据留给迁移）。
+- Windows 安装到 `%LOCALAPPDATA%\Programs\Hazel`（不要管理员），AppId 是新的。安装程序会静默卸掉旧的 Tauri 版。
 - macOS：不开沙盒（要读旧版数据、自己替换 .app），bundle id `com.hghubx.app`，最低 macOS 12，通用二进制。没有开发者证书，只做临时签名：第一次打开要右键→打开（下载页写了）；应用内更新下的文件没有隔离标记，之后不会再拦。
 - Windows 没有代码签名证书：SmartScreen 第一次会提示「更多信息 → 仍要运行」。
 - 播放器踩过的坑（都由 CI 冒烟测试抓到）：
@@ -187,7 +189,7 @@ ssh alien-hub 'cd /data/hghubx/deploy && docker compose exec -T hghubx cat /data
 - **发布方式：Ad Hoc**（用户选的；用户不多，一年最多 100 台设备）：
   1. 用户在 iPhone 的 Safari 打开 get.infer.ing →「登记这台 iPhone」→ 装描述文件（`site/ios/enroll.mobileconfig`，描述文件服务）→ iPhone 把 UDID 发到 `media.infer.ing/ios/enroll`（nas-backend，不用登录；限大小、限频、最多 300 条，只进等待名单 `/data/ios-devices.json`）。
   2. `node scripts/ios/devices.mjs` 看等待名单；确认是自己人后 `--approve <UDID 前几位>` 登记到苹果。
-  3. `node scripts/ios/release.mjs`：用全部已登记设备重新生成 Ad Hoc 描述文件 → 构建、签名（`build-ipa.sh` 第三个参数）→ 传 `HGhubX-x.y.z-ios.ipa` 和安装清单 `HGhubX-x.y.z-ios.plist` → `latest.json` 的 `ios.install` 是 `itms-services://` 链接，下载页在 iPhone 上显示「安装」。**新登记的设备要重新发一次才能装。**
+  3. `node scripts/ios/release.mjs`：用全部已登记设备重新生成 Ad Hoc 描述文件 → 构建、签名（`build-ipa.sh` 第三个参数）→ 传 `Hazel-x.y.z-ios.ipa` 和安装清单 `Hazel-x.y.z-ios.plist` → `latest.json` 的 `ios.install` 是 `itms-services://` 链接，下载页在 iPhone 上显示「安装」。**新登记的设备要重新发一次才能装。**
   一台设备都没登记时 release.mjs 自动出未签名包（`-ios-unsigned.ipa`，Sideloadly 装）。
 - **还没验证**：签名那条路要等第一台设备登记后才能真正跑；真 iPhone 上还没装过（横屏自动全屏没测）；应用内更新在 iOS 上还没做（打算提示后打开安装链接）。
-- **dmg 公证**：Developer ID Application 证书只有账号持有人能建（API 返回 403）。CSR 已在 mbp 生成（私钥 `~/.appstoreconnect/devid/devid.key`，请求文件在 mbp 桌面 `HGhubX-DeveloperID.certSigningRequest`），等用户在开发者网站上传后把 .cer 放回 mbp。
+- **Mac 签名公证**：Developer ID 签名 + hardened runtime + 公证并钉票据（app 和 dmg），见 `scripts/desktop/build-mac.sh`。

@@ -1,5 +1,5 @@
-# HGhubX Flutter 原型
+# 榛子 Hazel 客户端（Flutter：安卓 / iPhone / Windows / macOS）
 
-信息流 + 原生播放器的原型，用来和现役的 Tauri/WebView 版对比流畅度、跳转速度和发热。
+一套代码四个平台：竖屏信息流、片库、搜索、收藏和观看记录；手机用系统播放器（video_player），桌面用 mpv（media_kit）。
 
-进度、运行方法和 TODO 见 [`../docs/HANDOFF.md`](../docs/HANDOFF.md) 第 4 节。
+运行、构建和发版见 [`../docs/HANDOFF.md`](../docs/HANDOFF.md) 第 4–6 节；视觉规范见 [`../brand/palette.md`](../brand/palette.md)。

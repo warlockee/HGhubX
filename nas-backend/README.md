@@ -1,6 +1,6 @@
-# HGhubX NAS 后端
+# 榛子 Hazel 服务端
 
-把本地影片目录包装成 HGhubX 能直接接入的服务。零依赖，需要 Node ≥ 18 和 ffmpeg/ffprobe。
+把本地影片目录包装成 Hazel 客户端能直接接入的服务。零依赖，需要 Node ≥ 18 和 ffmpeg/ffprobe。
 
     node server.mjs /path/to/media --port 8080 [--cache ./cache] [--cache-max-gb 20]
 
